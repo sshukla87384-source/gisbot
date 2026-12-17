@@ -435,12 +435,12 @@ function stockOf(p: any): number | null {
   // number used to win — the shop kept showing (and selling) 12.
   const v0 = p?.variants?.[0];
   if (flaggedOut(p) || (v0 && flaggedOut(v0))) return 0;
-  const direct = pickNum(p, ["stock", "available", "quantity", "qty", "inStock", "stock_count", "available_stock", "availableStock", "stock_available", "in_stock", "remaining", "count"]);
+  const direct = pickNum(p, ["stock", "available_quantity", "availableQuantity", "available", "quantity", "qty", "inStock", "stock_count", "available_stock", "availableStock", "stock_available", "in_stock", "remaining", "count"]);
   if (direct !== null) return direct;
   const v = p?.variants?.[0];
   if (v) {
     if (v.unlimited === true) return null;
-    const vs = pickNum(v, ["stock", "available", "quantity"]);
+    const vs = pickNum(v, ["stock", "available_quantity", "availableQuantity", "available", "quantity"]);
     if (vs !== null) return vs;
   }
   return null;
@@ -551,10 +551,7 @@ function findProductArray(json: any): any[] {
 //     GET /api/v2/products/{id} (so the generic parser saw 0 products);
 //   • POST /api/v2/orders is paid from our wallet there, and the keys are NOT
 //     in that reply: they come from GET /api/v2/orders/{id}/delivery.
-// The exact order-body field names are read from their own OpenAPI spec
-// (/api/v2/docs/openapi.json) on the server, with safe fallbacks.
-
-interface RvnOrderShape { product?: string; variant?: string; qty?: string; idemHeader?: string; at?: number }
+// Written to their OpenAPI spec 2.4.1 (/api/v2/docs/openapi.json).
 
 const rvnRoot = (s: SupplierRow): string =>
   s.baseUrl.trim().replace(/\/+$/, "").replace(/\/(swagger(-ui)?|api-docs|docs|documentation|redoc|openapi(\.json)?)(\/.*)?$/i, "").replace(/\/api\/v2(\/.*)?$/i, "").replace(/\/+$/, "");
@@ -615,6 +612,8 @@ function rvnPrice(o: any, parentCurrency: string, cfg: DocsConfig | null): numbe
     if (holder && typeof holder === "object" && !Array.isArray(holder)) {
       // { USD: 5, VND: 130000 }  or  { amount: 5, currency: "USD" }
       for (const k of ["USD", "usd", "USDT", "usdt"]) if (typeof holder[k] === "number" || (typeof holder[k] === "string" && holder[k].trim() !== "" && !Number.isNaN(Number(holder[k])))) return Math.round(Number(holder[k]) * 100);
+      // No USD price: convert the first other currency given ({ vnd: 130000 } / { inr: 450 }).
+      for (const k of ["VND", "vnd", "INR", "inr"]) if (typeof holder[k] === "number" || (typeof holder[k] === "string" && holder[k].trim() !== "" && !Number.isNaN(Number(holder[k])))) return rvnToUsdMinor(Number(holder[k]), k, cfg);
       const inner = rvnPrice(holder, cur, cfg);
       if (inner !== null) return inner;
     }
@@ -644,14 +643,21 @@ function rvnParseDetail(id: string, listName: string, j: any, cfg: DocsConfig | 
       if (!v || typeof v !== "object") continue;
       const vid = pickStr(v, ["id", "variant_id", "variantId", "sku", "code", "uuid"]);
       if (!vid) continue;
+      // "Manual upgrade" variants upgrade the BUYER's own account and need it
+      // sent with the order — not something a bot customer can hand over here.
+      if (v.manual_upgrade === true) continue;
       const vname = pickStr(v, ["name", "title", "label", "duration", "plan"]);
       const priceMinor = rvnPrice(v, cur, cfg) ?? rvnPrice(p, cur, cfg) ?? 0;
+      // Roboticvn: each variant carries its own description and delivery instructions.
+      const vt = detailTexts(v);
+      const vDesc = textOf(v, ["description"]).replace(/<[^>]+>/g, "").trim();
+      const vNote = textOf(v, ["delivery_instructions", "deliveryInstructions"]);
       out.push({
         ref: id,
         variantRef: vid,
         name: vars.length > 1 && vname ? `${name} — ${vname}`.slice(0, 200) : name,
-        description,
-        note,
+        description: [description, vDesc && vDesc !== description ? vDesc : ""].filter(Boolean).join("\n\n"),
+        note: vNote || vt.note || note,
         priceMinor,
         stock: flaggedOut(p) ? 0 : stockOf(v),
         ...(texts.descriptionHtml ? { descriptionHtml: texts.descriptionHtml } : {}),
@@ -682,12 +688,16 @@ async function rvnCatalogue(s: SupplierRow, budgetMs = 50_000): Promise<{ produc
   const seen = new Set<string>();
   let complete = true;
   let raw = "";
-  for (let page = 1; page <= 50; page++) {
-    const r = await rvnFetch(s, `/api/v2/products?page=${page}&limit=100&per_page=100`).catch(() => null);
+  // limit (max 100) + offset; meta.count is the total.
+  for (let page = 0; page < 50; page++) {
+    const offset = page * 100;
+    const r = await rvnFetch(s, `/api/v2/products?limit=100&offset=${offset}`).catch(() => null);
     if (!r) { complete = false; break; }
     raw = r.text.slice(0, 400);
-    if (r.status === 401 || r.status === 403) return { products: [], complete: false, raw, note: `API key refused (HTTP ${r.status}) — check the x-api-key in your Roboticvn account.`, keyRejected: true };
-    if (!r.ok) { if (page === 1) return { products: [], complete: false, raw, note: `GET /api/v2/products → HTTP ${r.status}` }; complete = false; break; }
+    if (r.status === 401 || r.status === 403) return { products: [], complete: false, raw, note: `API key refused (HTTP ${r.status}) — paste the FULL key that starts with apk_ (the short ID ending in … cannot call the API).`, keyRejected: true };
+    if (!r.ok) { if (page === 0) return { products: [], complete: false, raw, note: `GET /api/v2/products → HTTP ${r.status}` }; complete = false; break; }
+    const rows = findProductArray(r.json);
+    const total = Number(r.json?.meta?.count);
     let added = 0;
     for (const it of findProductArray(r.json)) {
       const id = pickStr(it, ["id", "product_id", "productId", "uuid", "slug", "code"]);
@@ -696,8 +706,8 @@ async function rvnCatalogue(s: SupplierRow, budgetMs = 50_000): Promise<{ produc
       list.push({ id, name: pickStr(it, ["name", "title", "product_name", "label"]) });
       added++;
     }
-    if (added === 0 || !morePages(r.json)) break;
-    if (page === 50) complete = false;
+    if (added === 0 || rows.length < 100 || (Number.isFinite(total) && offset + rows.length >= total)) break;
+    if (page === 49) complete = false;
   }
   if (list.length === 0) return { products: [], complete: false, raw, note: "GET /api/v2/products returned no products." };
 
@@ -744,61 +754,33 @@ async function rvnCatalogue(s: SupplierRow, budgetMs = 50_000): Promise<{ produc
   return { products, complete: complete && !rateLimited, raw, note: products.length ? "ok" : "Product details had no price — send the raw sample to support." };
 }
 
-/** Field names of the order body, from the vendor's own OpenAPI spec (cached a day). */
-async function rvnOrderShape(s: SupplierRow): Promise<RvnOrderShape | null> {
-  const cfg = (s.docsConfig ?? null) as DocsConfig | null;
-  if (cfg?.rvnOrder && Date.now() - (cfg.rvnOrder.at ?? 0) < 86_400_000) return cfg.rvnOrder;
-  try {
-    const res = await fetch(`${rvnRoot(s)}/api/v2/docs/openapi.json`, { headers: { Accept: "application/json", "x-api-key": decKey(s) }, signal: AbortSignal.timeout(12_000) });
-    if (!res.ok) return cfg?.rvnOrder ?? null;
-    const spec = (await res.json()) as any;
-    const resolve = (sch: any, depth = 0): any => {
-      if (!sch || depth > 6) return sch;
-      if (typeof sch.$ref === "string") {
-        const node = sch.$ref.replace(/^#\//, "").split("/").reduce((o: any, k: string) => (o == null ? undefined : o[k]), spec);
-        return resolve(node, depth + 1);
-      }
-      const parts = (sch.allOf ?? sch.oneOf ?? sch.anyOf) as any[] | undefined;
-      if (Array.isArray(parts)) {
-        const merged: any = { properties: {}, required: [] as string[] };
-        for (const p of sch.allOf ? parts : parts.slice(0, 1)) {
-          const r = resolve(p, depth + 1);
-          Object.assign(merged.properties, r?.properties ?? {});
-          merged.required.push(...(r?.required ?? []));
-        }
-        return merged;
-      }
-      return sch;
-    };
-    const post = spec?.paths?.["/api/v2/orders"]?.post;
-    const sch = resolve(post?.requestBody?.content?.["application/json"]?.schema);
-    const props = Object.keys(sch?.properties ?? {});
-    const find = (re: RegExp, not?: RegExp) => props.find((k) => re.test(k) && !(not && not.test(k)));
-    const shape: RvnOrderShape = {
-      variant: find(/variant/i),
-      product: find(/product/i, /variant/i),
-      qty: find(/^(quantity|qty|amount|count)$/i),
-      idemHeader: (post?.parameters as any[] | undefined)?.map((p) => resolve(p)).find((p: any) => p?.in === "header" && /idempot/i.test(p?.name ?? ""))?.name,
-      at: Date.now(),
-    };
-    if (!shape.variant && !shape.product) return cfg?.rvnOrder ?? null;
-    await mergeDocsConfig(s.id, { rvnOrder: shape });
-    return shape;
-  } catch {
-    return cfg?.rvnOrder ?? null;
+/** The delivered units: one line per account — "account | password | extra info". */
+function rvnDeliveredLines(j: any, excl: string[]): string[] {
+  const b = j && typeof j === "object" ? j : {};
+  const holder = b.data && typeof b.data === "object" && !Array.isArray(b.data) ? b.data : b;
+  const rows = ([holder.delivered_accounts, holder.deliveredAccount, b.delivered_accounts, b.deliveredAccount].find((x) => Array.isArray(x) && x.length) ?? []) as any[];
+  const lines: string[] = [];
+  for (const r of rows) {
+    if (!r || typeof r !== "object") continue;
+    const acc = typeof r.account === "string" ? r.account.trim() : "";
+    const pw = typeof r.password === "string" ? r.password.trim() : "";
+    const info = typeof r.additional_info === "string" ? r.additional_info.trim().replace(/\s*\n+\s*/g, " · ") : "";
+    const line = [acc, pw, info].filter(Boolean).join(" | ");
+    if (line) lines.push(line);
   }
+  return lines.length ? lines : extractDeliveredKeys(j, excl);
 }
 
 /** The keys of an order the vendor accepted. Polls a few times; "not yet" is not an error. */
 async function rvnDelivery(s: SupplierRow, orderId: string, excl: string[], tries = 6): Promise<{ keys: string[]; raw: string; failed?: string }> {
   let raw = "";
   for (let a = 0; a < tries; a++) {
-    if (a > 0) await new Promise((r) => setTimeout(r, 2000));
+    if (a > 0) await new Promise((r) => setTimeout(r, 2500));
     try {
       const r = await rvnFetch(s, `/api/v2/orders/${encodeURIComponent(orderId)}/delivery`);
       raw = r.text.slice(0, 500);
       if (r.ok) {
-        const keys = extractDeliveredKeys(r.json, [...excl, orderId]);
+        const keys = rvnDeliveredLines(r.json, [...excl, orderId]);
         if (keys.length > 0) return { keys, raw };
       }
     } catch { /* retry */ }
@@ -806,13 +788,42 @@ async function rvnDelivery(s: SupplierRow, orderId: string, excl: string[], trie
   // Still nothing: was it ever paid?
   try {
     const p = await rvnFetch(s, `/api/v2/orders/${encodeURIComponent(orderId)}/payment-status`);
-    const st = JSON.stringify(rvnBody(p.json) ?? "").toLowerCase();
-    if (/fail|cancel|expired|insufficient|unpaid|refund/.test(st) && !/"paid"|succe/.test(st)) return { keys: [], raw: p.text.slice(0, 300), failed: st.slice(0, 120) };
+    const st = String(rvnBody(p.json)?.status ?? "").toLowerCase();
+    if (/fail|cancel|expired|insufficient|unpaid|refund|reject/.test(st)) return { keys: [], raw: p.text.slice(0, 300), failed: st.slice(0, 60) };
   } catch { /* unknown — keep waiting */ }
   return { keys: [], raw };
 }
 
-/** Place (or, on a retry, look up) one order at a v2 vendor. Never buys twice for the same extId. */
+/** Which wallet currency to pay in: USD when it covers the order, else VND. */
+async function rvnPayCurrency(s: SupplierRow, productRef: string, variantRef: string, qty: number): Promise<{ cur: "usd" | "vnd"; quote: any | null } | { refused: string }> {
+  const quote = async (cur: "usd" | "vnd") => {
+    const r = await rvnFetch(s, `/api/v2/products/${encodeURIComponent(productRef)}/quote`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variant_id: variantRef, quantity: qty, currency_code: cur }),
+    }).catch(() => null);
+    return r && r.ok ? rvnBody(r.json) : null;
+  };
+  const bal = await rvnFetch(s, "/api/v2/wallet/balance", {}, 10_000).then((r) => (r.ok ? rvnBody(r.json) : null)).catch(() => null);
+  const have = (c: string): number => Number(bal?.[c] ?? bal?.[c.toUpperCase()] ?? 0) || 0;
+  const qUsd = await quote("usd");
+  if (qUsd && qUsd.can_purchase !== false && (!bal || have("usd") >= Number(qUsd.total ?? 0))) return { cur: "usd", quote: qUsd };
+  const qVnd = await quote("vnd");
+  if (qVnd && qVnd.can_purchase !== false && (!bal || have("vnd") >= Number(qVnd.total ?? 0))) return { cur: "vnd", quote: qVnd };
+  const out = [qUsd, qVnd].filter(Boolean) as any[];
+  if (out.length && out.every((q) => q.can_purchase === false)) return { refused: `out_of_stock (available ${out[0].available_quantity ?? 0})` };
+  if (bal && (qUsd || qVnd)) {
+    return { refused: `insufficient_balance — need ${qUsd ? `${qUsd.total} USD` : ""}${qUsd && qVnd ? " or " : ""}${qVnd ? `${qVnd.total} VND` : ""}, have ${have("usd")} USD / ${have("vnd")} VND. Top up your Roboticvn wallet.` };
+  }
+  return { cur: "usd", quote: null }; // quote unavailable — let the order itself decide
+}
+
+/**
+ * Place (or, on a retry, look up) one order at Roboticvn. Exactly their spec:
+ *   POST /api/v2/products/{id}/quote  {variant_id, quantity, currency_code}  → can_purchase, total
+ *   POST /api/v2/orders  {items:[{variant_id, quantity}], currency_code, payment_method:"wallet"} → data.order_id
+ *   GET  /api/v2/orders/{order_id}/delivery → delivered_accounts[] {account, password, additional_info}
+ * Never buys twice for the same order line (the vendor order id is remembered).
+ */
 async function rvnPlaceOrder(s: SupplierRow, productRef: string, variantRef: string | undefined, qty: number, extId: string, excl: string[]): Promise<{ ok: boolean; keys: string[]; reason?: string; raw?: string; rejected?: boolean }> {
   const redis = getRedis();
   const mapKey = `rvnord:${s.id}:${extId}`;
@@ -820,70 +831,42 @@ async function rvnPlaceOrder(s: SupplierRow, productRef: string, variantRef: str
   if (known) {
     const d = await rvnDelivery(s, known, excl);
     if (d.keys.length) return { ok: true, keys: d.keys, raw: d.raw };
-    if (d.failed) return { ok: false, keys: [], reason: `REJECTED: vendor order ${known} not paid (${d.failed})`, raw: d.raw, rejected: true };
+    if (d.failed) return { ok: false, keys: [], reason: `REJECTED: vendor order ${known} ${d.failed}`, raw: d.raw, rejected: true };
     return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw: d.raw };
   }
+  if (!variantRef) return { ok: false, keys: [], reason: "REJECTED: this product has no Roboticvn variant id — remove it and ➕ Add it again from the supplier list", rejected: true };
   // One order at a time per line: a slow vendor + the retry sweep must not both POST.
   const lock = await redis.set(`${mapKey}:lock`, "1", "EX", 120, "NX").catch(() => "OK");
   if (lock !== "OK") return { ok: false, keys: [], reason: "BUSY" };
   try {
-    const shape = await rvnOrderShape(s);
-    const pick = (v?: string) => (v && /^\d+$/.test(v) ? Number(v) : v);
-    const bodies: Array<Record<string, unknown>> = [];
-    if (shape) {
-      const b: Record<string, unknown> = {};
-      if (shape.variant && variantRef) b[shape.variant] = pick(variantRef);
-      if (shape.product) b[shape.product] = pick(productRef);
-      if (!shape.variant && !shape.product) b.product_id = pick(productRef);
-      b[shape.qty ?? "quantity"] = qty;
-      bodies.push(b);
+    const pay = await rvnPayCurrency(s, productRef, variantRef, qty);
+    if ("refused" in pay) return { ok: false, keys: [], reason: `REJECTED: ${pay.refused}`, rejected: true };
+    let r: Awaited<ReturnType<typeof rvnFetch>>;
+    try {
+      r = await rvnFetch(s, "/api/v2/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "Idempotency-Key": extId },
+        body: JSON.stringify({ items: [{ variant_id: variantRef, quantity: qty }], currency_code: pay.cur, payment_method: "wallet" }),
+      }, 30_000);
+    } catch (e) {
+      // No answer: unknown whether it was placed. Not a refusal — the retry sweep tries again.
+      return { ok: false, keys: [], reason: `NO_ANSWER: ${String(e instanceof Error ? e.message : e).slice(0, 120)}` };
     }
-    if (variantRef) bodies.push({ variant_id: pick(variantRef), quantity: qty }, { variantId: pick(variantRef), quantity: qty }, { product_id: pick(productRef), variant_id: pick(variantRef), quantity: qty });
-    bodies.push({ product_id: pick(productRef), quantity: qty }, { productId: pick(productRef), quantity: qty });
-    let lastRaw = "", lastReason = "";
-    const seenBodies = new Set<string>();
-    for (const body of bodies) {
-      const sig = JSON.stringify(body);
-      if (seenBodies.has(sig)) continue;
-      seenBodies.add(sig);
-      let r: Awaited<ReturnType<typeof rvnFetch>>;
-      try {
-        r = await rvnFetch(s, "/api/v2/orders", {
-          method: "POST",
-          // Same key on a retry of the same body: the vendor can de-duplicate it.
-          headers: { "Content-Type": "application/json", [shape?.idemHeader ?? "Idempotency-Key"]: `${extId}-${seenBodies.size}` },
-          body: sig,
-        }, 30_000);
-      } catch (e) {
-        // No answer: unknown whether it was placed. Not a refusal — the retry
-        // sweep tries again with the SAME idempotency key.
-        return { ok: false, keys: [], reason: `NO_ANSWER: ${String(e instanceof Error ? e.message : e).slice(0, 120)}`, raw: lastRaw };
-      }
-      lastRaw = r.text.slice(0, 500);
-      const errText = `${r.status} ${JSON.stringify(r.json ?? r.text).slice(0, 240)}`;
-      if (r.status === 401 || r.status === 403) return { ok: false, keys: [], reason: `REJECTED: API key refused (${r.status})`, raw: lastRaw, rejected: true };
-      if (r.status === 429) return { ok: false, keys: [], reason: "RATE_LIMITED — retrying", raw: lastRaw };
-      if (!r.ok) {
-        // Refusals that mean "nothing was bought": stock, balance, price, gone.
-        if (r.status === 402 || /insufficient|balance|out.?of.?stock|sold.?out|not.?enough|no.?stock|unavailable|price|not.?found/i.test(errText)) {
-          return { ok: false, keys: [], reason: `REJECTED: ${errText}`, raw: lastRaw, rejected: true };
-        }
-        // 400 / 422: our field names were wrong — nothing was created; try the next shape.
-        if (r.status === 400 || r.status === 422) { lastReason = errText; continue; }
-        lastReason = errText;
-        break;
-      }
-      const oid = supplierOrderId(r.json);
-      if (oid) await redis.set(mapKey, oid, "EX", 60 * 86_400).catch(() => undefined);
-      const direct = extractDeliveredKeys(r.json, [...excl, ...(oid ? [oid] : [])]);
-      if (direct.length) return { ok: true, keys: direct, raw: lastRaw };
-      if (!oid) return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw: lastRaw };
-      const d = await rvnDelivery(s, oid, excl);
-      if (d.keys.length) return { ok: true, keys: d.keys, raw: d.raw };
-      if (d.failed) return { ok: false, keys: [], reason: `REJECTED: vendor order ${oid} not paid (${d.failed})`, raw: d.raw, rejected: true };
-      return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw: lastRaw };
-    }
-    return { ok: false, keys: [], reason: lastReason ? `REJECTED: order format refused — ${lastReason}` : "NO_ORDER", raw: lastRaw, rejected: Boolean(lastReason) };
+    const raw = r.text.slice(0, 500);
+    const err = r.json?.error as { code?: string; message?: string } | undefined;
+    const errText = `${r.status} ${err?.code ?? ""}${err?.message ? ` — ${err.message}` : ""}`.trim();
+    if (r.status === 401 || r.status === 403) return { ok: false, keys: [], reason: `REJECTED: API key refused (${r.status}) — use the full apk_… key`, raw, rejected: true };
+    if (r.status === 429) return { ok: false, keys: [], reason: "RATE_LIMITED — retrying", raw };
+    if (r.status >= 500) return { ok: false, keys: [], reason: `VENDOR_ERROR ${errText}`, raw };
+    if (!r.ok) return { ok: false, keys: [], reason: `REJECTED: ${errText}`, raw, rejected: true }; // 4xx: nothing was bought
+    const body = rvnBody(r.json);
+    const oid = typeof body?.order_id === "string" && body.order_id ? body.order_id : supplierOrderId(r.json);
+    if (!oid) return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw };
+    await redis.set(mapKey, oid, "EX", 60 * 86_400).catch(() => undefined);
+    const d = await rvnDelivery(s, oid, [...excl, String(body?.checkout_id ?? ""), String(body?.order_display_id ?? "")]);
+    if (d.keys.length) return { ok: true, keys: d.keys, raw: d.raw };
+    if (d.failed) return { ok: false, keys: [], reason: `REJECTED: vendor order ${oid} ${d.failed}`, raw: d.raw, rejected: true };
+    return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw };
   } finally {
     await redis.del(`${mapKey}:lock`).catch(() => undefined);
   }
@@ -2308,8 +2291,6 @@ export interface DocsConfig {
   stockField?: string;
   /** "rvn2" = Customer API v2 (Roboticvn); "generic" = never treat it as one. */
   kind?: "rvn2" | "generic";
-  /** Order body field names read from a v2 vendor's OpenAPI spec. */
-  rvnOrder?: RvnOrderShape;
   /** VND per 1 USD for a vendor that prices in VND (default 26 000). */
   vndPerUsd?: number;
 }
