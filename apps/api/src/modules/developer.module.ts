@@ -203,6 +203,8 @@ export class DeveloperController {
         id: p.id,
         name: p.name,
         description: p.description,
+        // The formatted description (Telegram HTML, premium emoji kept) — what the bot shows.
+        descriptionHtml: p.descriptionHtml,
         // Product-page sections (Telegram HTML; null when not set).
         howToUse: p.howToUse,
         terms: p.terms,

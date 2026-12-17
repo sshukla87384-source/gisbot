@@ -8,11 +8,17 @@ import { manualFulfillItem } from "./orders/manual-pay.service.js";
 import { refundUndeliverableItems } from "./orders/maintenance.service.js";
 import { announceRestock } from "./broadcast.service.js";
 import { usdtRate } from "./fx.js";
+import { createHash } from "node:crypto";
+import { sanitizeTelegramHtml } from "./tg-html.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 interface SupplierRow { id: string; name: string; baseUrl: string; apiKeyEnc: string; markupBp: number; active: boolean; docsConfig?: unknown }
-export interface SupplierProduct { ref: string; name: string; description: string; note: string; priceMinor: number; stock: number | null; variantRef?: string }
+export interface SupplierProduct {
+  ref: string; name: string; description: string; note: string; priceMinor: number; stock: number | null; variantRef?: string;
+  /** From the vendor's product DETAIL (the list rarely carries them): rich description, 📋 How to use, 📜 Terms. */
+  descriptionHtml?: string; howToUse?: string; terms?: string;
+}
 
 /**
  * Auth styles, tried one at a time.
@@ -627,8 +633,9 @@ function rvnParseDetail(id: string, listName: string, j: any, cfg: DocsConfig | 
   const p = d && typeof d === "object" && d.product && typeof d.product === "object" ? { ...d, ...d.product } : d;
   if (!p || typeof p !== "object") return [];
   const name = (pickStr(p, ["name", "title", "product_name", "productName", "label"]) || listName || "Product").slice(0, 200);
-  const description = pickStr(p, ["description", "desc", "details", "summary", "content", "about"]);
-  const note = pickStr(p, ["note", "notes", "instructions", "guide", "how_to_use", "howToUse", "terms"]);
+  const texts = detailTexts(j);
+  const description = texts.description;
+  const note = texts.note;
   const cur = String(p.currency ?? p.currency_code ?? "USD");
   const vars = [p.variants, p.options, p.packages, p.plans, p.skus, p.items].find((x) => Array.isArray(x) && x.length > 0) as any[] | undefined;
   const out: SupplierProduct[] = [];
@@ -647,10 +654,18 @@ function rvnParseDetail(id: string, listName: string, j: any, cfg: DocsConfig | 
         note,
         priceMinor,
         stock: flaggedOut(p) ? 0 : stockOf(v),
+        ...(texts.descriptionHtml ? { descriptionHtml: texts.descriptionHtml } : {}),
+        ...(texts.howToUse ? { howToUse: texts.howToUse } : {}),
+        ...(texts.terms ? { terms: texts.terms } : {}),
       });
     }
   } else {
-    out.push({ ref: id, name, description, note, priceMinor: rvnPrice(p, cur, cfg) ?? 0, stock: stockOf(p) });
+    out.push({
+      ref: id, name, description, note, priceMinor: rvnPrice(p, cur, cfg) ?? 0, stock: stockOf(p),
+      ...(texts.descriptionHtml ? { descriptionHtml: texts.descriptionHtml } : {}),
+      ...(texts.howToUse ? { howToUse: texts.howToUse } : {}),
+      ...(texts.terms ? { terms: texts.terms } : {}),
+    });
   }
   return out.filter((x) => x.priceMinor > 0);
 }
@@ -1016,10 +1031,102 @@ export async function fetchSupplierProducts(s: SupplierRow): Promise<SupplierPro
 }
 
 /** The catalogue plus whether it is known to be complete (not one page of many). */
-export async function fetchSupplierCatalogue(s: SupplierRow): Promise<{ products: SupplierProduct[]; complete: boolean }> {
+export async function fetchSupplierCatalogue(s: SupplierRow): Promise<{ products: SupplierProduct[]; complete: boolean; path: string }> {
   const r = await probeProducts(s);
-  return { products: r.products, complete: r.complete === true };
+  return { products: r.products, complete: r.complete === true, path: r.path };
 }
+
+// ── Product details: description, 📋 How to use, 📜 Terms, instructions ────
+//
+// A vendor's product LIST is short (name, price, stock). Everything the
+// customer reads — the full description, how-to-use steps, terms, activation
+// guide — is on the product's DETAIL (a sibling shop: GET …/products/{id}).
+// Only the list used to be read, so none of it was ever copied (and each sync
+// even blanked the description). Details are fetched once and kept 6 h.
+
+const TEXT_KEYS = {
+  description: ["description", "desc", "details", "long_description", "longDescription", "summary", "about", "content", "body", "info"],
+  descriptionHtml: ["descriptionHtml", "description_html", "html_description", "htmlDescription"],
+  howToUse: ["howToUse", "how_to_use", "usage", "instructions", "instruction", "how_to", "howTo", "steps", "guide_steps"],
+  terms: ["terms", "termsHtml", "terms_and_conditions", "termsAndConditions", "conditions", "policy", "rules", "warranty_terms"],
+  note: ["activationGuide", "activation_guide", "activation", "guide", "note", "notes", "delivery_note", "deliveryNote", "delivery_instructions"],
+} as const;
+
+/** A text field that may be a string or a list of lines/steps. */
+function textOf(o: any, keys: readonly string[]): string {
+  for (const k of keys) {
+    const v = o?.[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (Array.isArray(v) && v.length && v.every((x) => typeof x === "string")) return (v as string[]).map((x) => x.trim()).filter(Boolean).join("\n");
+  }
+  return "";
+}
+
+/** Telegram-safe HTML from a vendor's text (keeps <b>, <i>, links, premium emoji…). */
+const htmlLines = (t: string): string => t.replace(/<(script|style)[\s\S]*?<\/\1>/gi, "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>\s*/gi, "\n").replace(/\n{3,}/g, "\n\n");
+const safeHtml = (t: string): string => (t ? sanitizeTelegramHtml(htmlLines(t).replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>\s*<p[^>]*>/gi, "\n").replace(/<\/?p[^>]*>/gi, "")).trim() : "");
+
+function detailTexts(j: any): Pick<SupplierProduct, "description" | "note" | "descriptionHtml" | "howToUse" | "terms"> {
+  const d = j && typeof j === "object" && !Array.isArray(j) && j.data && typeof j.data === "object" ? j.data : j;
+  const p = d && typeof d === "object" && d.product && typeof d.product === "object" ? { ...d, ...d.product } : d;
+  const out: Pick<SupplierProduct, "description" | "note" | "descriptionHtml" | "howToUse" | "terms"> = {
+    description: htmlLines(textOf(p, TEXT_KEYS.description)).replace(/<[^>]+>/g, "").trim(),
+    note: textOf(p, TEXT_KEYS.note),
+  };
+  const dh = safeHtml(textOf(p, TEXT_KEYS.descriptionHtml));
+  const how = safeHtml(textOf(p, TEXT_KEYS.howToUse));
+  const terms = safeHtml(textOf(p, TEXT_KEYS.terms));
+  if (dh) out.descriptionHtml = dh;
+  if (how) out.howToUse = how;
+  if (terms) out.terms = terms;
+  return out;
+}
+
+/**
+ * Fill in description / how to use / terms / instructions from each product's
+ * detail. Cached per product for 6 h (missing details too, so a vendor without
+ * a detail endpoint costs one try per product, not one per minute).
+ */
+async function enrichSupplierDetails(s: SupplierRow, products: SupplierProduct[], listPath: string, budgetMs = 30_000): Promise<void> {
+  // Only for REST lists ("/…/products"); action-style and v2 vendors are handled elsewhere.
+  const basePath = (listPath || "").split("?")[0] ?? "";
+  if (!basePath.startsWith("/") || /\(\+ details\)/.test(listPath)) return;
+  const deadline = Date.now() + budgetMs;
+  const redis = getRedis();
+  const byRef = new Map<string, SupplierProduct[]>();
+  for (const p of products) { const a = byRef.get(p.ref) ?? []; a.push(p); byRef.set(p.ref, a); }
+  const refs = [...byRef.keys()];
+  let i = 0;
+  const apply = (t: ReturnType<typeof detailTexts>) => (p: SupplierProduct) => {
+    if (t.description && t.description.length > p.description.length) p.description = t.description;
+    if (t.note && !p.note) p.note = t.note;
+    if (t.descriptionHtml) p.descriptionHtml = t.descriptionHtml;
+    if (t.howToUse) p.howToUse = t.howToUse;
+    if (t.terms) p.terms = t.terms;
+  };
+  const worker = async (): Promise<void> => {
+    while (i < refs.length) {
+      const ref = refs[i++]!;
+      const ps = byRef.get(ref) ?? [];
+      const key = `supdet:${s.id}:${ref}`;
+      const hit = await redis.get(key).catch(() => null);
+      if (hit) { try { const t = JSON.parse(hit) as ReturnType<typeof detailTexts>; ps.forEach(apply(t)); } catch { /* refetch next time */ } continue; }
+      if (Date.now() > deadline) continue; // the rest next sync
+      try {
+        const res = await supFetch(s, `${basePath.replace(/\/$/, "")}/${encodeURIComponent(ref)}`, {}, false);
+        const text = await res.text().catch(() => "");
+        let t: ReturnType<typeof detailTexts> = { description: "", note: "" };
+        if (res.ok) { try { t = detailTexts(JSON.parse(text)); } catch { /* not JSON */ } }
+        else if (res.status === 429) { i = refs.length; continue; } // slow down: next sync
+        await redis.set(key, JSON.stringify(t), "EX", 6 * 3600).catch(() => undefined);
+        ps.forEach(apply(t));
+      } catch { /* network — next sync */ }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+}
+
+const textHash = (v: string | null | undefined): string => createHash("sha1").update(v ?? "").digest("hex").slice(0, 16);
 
 /** Diagnostic for the admin: which endpoint worked, or the raw response so we can map fields. */
 export async function diagnoseSupplier(id: string): Promise<{ ok: boolean; detail: string }> {
@@ -1637,6 +1744,8 @@ async function syncSupplierProductsInner(supplierId: string): Promise<SyncResult
     return { added: 0, updated: 0, skipped: 0, failed: 0, empty: true };
   }
   await getRedis().del(`supfail:${supplierId}`, `supempty:${supplierId}`).catch(() => undefined);
+  // Description, 📋 How to use, 📜 Terms, instructions — from each product's detail.
+  await enrichSupplierDetails(s, prods, catalogue.path).catch(() => undefined);
   const retail = await prisma.priceTier.findUniqueOrThrow({ where: { name: "RETAIL" } });
   // Everything this supplier already has, in ONE query. The old loop did a
   // findFirst + update + two upserts per product, every 5 minutes, even when
@@ -1690,10 +1799,38 @@ async function syncSupplierProductsInner(supplierId: string): Promise<SyncResult
         : existing.status === "PAUSED" && !existing.supplierStockDrivenPause
           ? "PAUSED"
           : inStock ? "ACTIVE" : "PAUSED";
+      // The vendor's texts are copied — but never blanked (a list without them
+      // used to wipe the description every minute), and a text the admin
+      // edited here is kept: it is only replaced while it still equals what
+      // was last imported. Description and the activation guide were always
+      // overwritten by sync before, so with no record yet they follow the vendor.
+      const impKey = `supimp:${existing.id}`;
+      const imported = await getRedis().hgetall(impKey).catch(() => ({} as Record<string, string>));
+      const firstRun = Object.keys(imported).length === 0;
+      type TextField = "description" | "descriptionHtml" | "activationGuide" | "howToUse" | "terms";
+      const texts: Partial<Record<TextField, string>> = {};
+      const want: Array<[TextField, string, boolean]> = [
+        ["description", p.description.slice(0, 4000), true],
+        ["activationGuide", p.note.slice(0, 2000), true],
+        ["descriptionHtml", (p.descriptionHtml ?? "").slice(0, 6000), false],
+        ["howToUse", (p.howToUse ?? "").slice(0, 3000), false],
+        ["terms", (p.terms ?? "").slice(0, 3000), false],
+      ];
+      const newImported: Record<string, string> = {};
+      for (const [field, vendorText, ownedBefore] of want) {
+        if (!vendorText.trim()) continue;
+        const local = existing[field] as string | null;
+        const mine = !local || textHash(local) === imported[field] || (firstRun && ownedBefore);
+        if (!mine) continue; // edited by the admin — keep theirs
+        if (local !== vendorText) texts[field] = vendorText;
+        newImported[field] = textHash(vendorText);
+      }
+      if (Object.keys(newImported).some((k) => newImported[k] !== imported[k])) {
+        await getRedis().hset(impKey, newImported).catch(() => undefined);
+      }
       const data = {
         name: p.name.slice(0, 200),
-        description: p.description.slice(0, 4000) || null,
-        activationGuide: p.note.slice(0, 2000) || null,
+        ...texts,
         supplierStock: p.stock,
         status: nextStatus as typeof existing.status,
         // Remember WHY it is paused, so the rule above can tell an out-of-stock
@@ -1709,7 +1846,7 @@ async function syncSupplierProductsInner(supplierId: string): Promise<SyncResult
       const curInr = priceOf("INR");
       const inrClose = curInr !== undefined && curInr > 0 && Math.abs(curInr - inrMinor) / curInr <= 0.015;
       const pricesSame = !v || existing.priceLocked || (priceOf("USD") === priceMinor && (priceOf("INR") === inrMinor || (inrClose && priceOf("USD") === priceMinor)));
-      const rowSame = existing.name === data.name && existing.description === data.description && existing.activationGuide === data.activationGuide
+      const rowSame = existing.name === data.name && Object.keys(texts).length === 0
         && existing.supplierStock === data.supplierStock && existing.status === data.status && existing.supplierStockDrivenPause === data.supplierStockDrivenPause;
       if (rowSame && pricesSame) { unchanged++; continue; } // nothing changed — no writes
       // The vendor added stock to something we sell: remember it so customers
@@ -1746,6 +1883,9 @@ async function syncSupplierProductsInner(supplierId: string): Promise<SyncResult
             data: {
               slug, name: p.name.slice(0, 200), description: p.description.slice(0, 4000) || null,
               activationGuide: p.note.slice(0, 2000) || null,
+              descriptionHtml: p.descriptionHtml?.slice(0, 6000) || null,
+              howToUse: p.howToUse?.slice(0, 3000) || null,
+              terms: p.terms?.slice(0, 3000) || null,
               type: "MANUAL_SERVICE", status, fulfillmentMode: "MANUAL", categoryId: cat.id,
               supplierStockDrivenPause: stockDriven,
               supplierPending: true,
@@ -1761,6 +1901,14 @@ async function syncSupplierProductsInner(supplierId: string): Promise<SyncResult
         }
       }
       if (!created) throw new Error(`could not allocate a unique slug for ${p.ref}`);
+      // Remember what was imported, so later vendor edits flow in and admin edits stay.
+      const imp: Record<string, string> = {};
+      if (p.description) imp.description = textHash(p.description.slice(0, 4000));
+      if (p.note) imp.activationGuide = textHash(p.note.slice(0, 2000));
+      if (p.descriptionHtml) imp.descriptionHtml = textHash(p.descriptionHtml.slice(0, 6000));
+      if (p.howToUse) imp.howToUse = textHash(p.howToUse.slice(0, 3000));
+      if (p.terms) imp.terms = textHash(p.terms.slice(0, 3000));
+      if (Object.keys(imp).length) await getRedis().hset(`supimp:${created.id}`, imp).catch(() => undefined);
       // The same ref twice in one catalogue must not create two products.
       seenNew.add(refKey);
       newIds.push(created.id);
