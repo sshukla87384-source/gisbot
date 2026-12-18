@@ -242,27 +242,65 @@ async function releaseHolds(): Promise<void> {
 }
 
 /** Low-stock alerts to the admin channel, at most once per variant per day (hourly). */
+/**
+ * Low / out-of-stock alerts — ONCE per episode, never a daily reminder.
+ *
+ * It used to re-alert every 24 h for as long as a variant stayed low, so a
+ * product left at 0 pinged the admin every day for ever. It also counted only
+ * license keys: account products (email|password) always read as 0 and were
+ * reported out of stock daily even when full. Now:
+ *   - stock reaches 0          → "❌ Out of stock" once;
+ *   - stock low (but not 0)    → "📉 Low stock" once;
+ *   - nothing more until it is restocked above the threshold, which resets it.
+ * Supplier, reusable-link and manual products are not counted here (their
+ * stock is not ours to keep).
+ */
 async function lowStockAlerts(): Promise<void> {
   const redis = getRedis();
-  const variants = await prisma.$queryRaw<
+  const STATE = "alert:stockstate"; // hash: variantId → "low" | "zero"
+  const rows = await prisma.$queryRaw<
     Array<{ id: string; name: string; productName: string; threshold: number; available: bigint }>
   >`
     SELECT v."id", v."name", p."name" AS "productName", v."lowStockThreshold" AS "threshold",
-           COUNT(k."id") FILTER (WHERE k."status" = 'AVAILABLE' AND k."deletedAt" IS NULL) AS "available"
+      CASE WHEN p."type" = 'LICENSE_KEY'
+        THEN (SELECT COUNT(*) FROM "LicenseKey" k WHERE k."variantId" = v."id" AND k."status" = 'AVAILABLE' AND k."deletedAt" IS NULL)
+        ELSE (SELECT COUNT(*) FROM "DigitalAccount" a WHERE a."variantId" = v."id" AND a."status" = 'AVAILABLE' AND a."deletedAt" IS NULL)
+      END AS "available"
     FROM "ProductVariant" v
     JOIN "Product" p ON p."id" = v."productId"
-    LEFT JOIN "LicenseKey" k ON k."variantId" = v."id"
     WHERE v."deletedAt" IS NULL AND v."isActive" = true
-      AND p."type" IN ('LICENSE_KEY', 'DIGITAL_ACCOUNT') AND p."status" = 'ACTIVE'
-    GROUP BY v."id", v."name", p."name", v."lowStockThreshold"
-    HAVING COUNT(k."id") FILTER (WHERE k."status" = 'AVAILABLE' AND k."deletedAt" IS NULL) <= v."lowStockThreshold"`;
-  for (const v of variants) {
-    const dedupeKey = `alert:lowstock:${v.id}`;
-    const first = await redis.set(dedupeKey, "1", "EX", 86_400, "NX");
-    if (first) {
-      await enqueueAdminAlert(`📉 Low stock: ${v.productName} · ${v.name} — ${v.available} left`);
+      AND p."type" IN ('LICENSE_KEY', 'DIGITAL_ACCOUNT') AND p."status" = 'ACTIVE' AND p."deletedAt" IS NULL
+      AND p."supplierId" IS NULL AND p."reusableSecretEnc" IS NULL AND p."fulfillmentMode" = 'AUTOMATIC'`;
+  const prev = await redis.hgetall(STATE).catch(() => ({} as Record<string, string>));
+  const seenLow = new Set<string>();
+  const escapeHtml = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const label = (v: (typeof rows)[number]) => `${v.productName}${/^(standard|default)$/i.test(v.name.trim()) ? "" : ` · ${v.name}`}`;
+  for (const v of rows) {
+    const n = Number(v.available);
+    if (n > v.threshold) continue;
+    seenLow.add(v.id);
+    const was = prev[v.id];
+    // Switching over from the old daily alert: already alerted in the last
+    // 24 h → just remember it, no second message.
+    if (!was && (await redis.exists(`alert:lowstock:${v.id}`).catch(() => 0))) {
+      await redis.hset(STATE, v.id, n === 0 ? "zero" : "low");
+      continue;
+    }
+    if (n === 0) {
+      if (was === "zero") continue; // already told — no reminders while it stays at 0
+      await redis.hset(STATE, v.id, "zero");
+      await enqueueAdminAlert(`❌ <b>Out of stock:</b> ${escapeHtml(label(v))} — 0 left.\n<i>You won't be reminded again until it is restocked.</i>`);
+    } else if (!was) {
+      await redis.hset(STATE, v.id, "low");
+      await enqueueAdminAlert(`📉 <b>Low stock:</b> ${escapeHtml(label(v))} — ${n} left.`);
+    } else if (was === "zero") {
+      await redis.hset(STATE, v.id, "low"); // a few keys added, still low: no new alert
     }
   }
+  // Restocked above the threshold (or no longer sold here): reset, so the
+  // next sell-out is reported again.
+  const reset = Object.keys(prev).filter((id) => !seenLow.has(id));
+  if (reset.length) await redis.hdel(STATE, ...reset);
 }
 
 /** Ledger reconciliation: cached balance must equal SUM(ledger) (daily). */

@@ -243,7 +243,7 @@ export async function dailyReportExtras(): Promise<string[]> {
       LEFT JOIN "LicenseKey" k ON k."variantId" = v."id" AND k."status" = 'AVAILABLE' AND k."deletedAt" IS NULL
       WHERE p."status" = 'ACTIVE' AND p."deletedAt" IS NULL AND p."type" = 'LICENSE_KEY' AND p."fulfillmentMode" = 'AUTOMATIC'
         AND p."supplierId" IS NULL AND p."reusableSecretEnc" IS NULL
-      GROUP BY p."id", p."name" HAVING COUNT(k."id") <= 3 ORDER BY stock ASC LIMIT 5`;
+      GROUP BY p."id", p."name" HAVING COUNT(k."id") BETWEEN 1 AND 3 ORDER BY stock ASC LIMIT 5`;
     if (low.length > 0) lines.push(`📉 Low stock: ${low.map((l) => `${l.name} (${Number(l.stock)})`).join(", ")}`);
   } catch { /* skip */ }
   try {

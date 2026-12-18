@@ -3701,9 +3701,14 @@ export function createBot(): Bot<Ctx> {
         }).catch(() => undefined);
         return;
       }
-      const copy = isCoreError(e)
+      // An admin screen that fails says WHY (it is the operator — a bare
+      // "Something went wrong" left no way to tell a bad product apart from a bug).
+      const adminWhy = ns === "adm" && !isCoreError(e)
+        ? `⚠️ Couldn't open that: ${String((e as { description?: string })?.description ?? (e instanceof Error ? e.message : e)).replace(/^Call to '\w+' failed!\s*/, "").slice(0, 170)}`
+        : null;
+      const copy = adminWhy ?? (isCoreError(e)
         ? (e.code === "OUT_OF_STOCK" && e.message && e.message !== e.code ? `❌ ${e.message}` : (ERROR_COPY[e.code] ?? "Something went wrong."))
-        : "Something went wrong.";
+        : "Something went wrong.");
       // A late alert (the callback was already answered) becomes a short chat
       // note — see the answer patch above — so it is never lost.
       await ctx.answerCallbackQuery({ text: copy, show_alert: true }).catch(() => undefined);

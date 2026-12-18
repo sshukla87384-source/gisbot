@@ -336,6 +336,7 @@ import {
   diagnoseSupplier,
   logError,
   capTelegramHtml,
+  stripTelegramHtml,
   notifyTopupToAdmins,
   listFundedUsers,
   getUserWalletHistory,
@@ -691,17 +692,31 @@ async function show(ctx: Ctx, text: string, kb: InlineKeyboard, edit: boolean): 
     edit = false;
   }
   // Telegram hard-caps a message at 4096 chars; over that the send fails and the
-  // admin sees nothing at all, which reads as a dead button.
-  if (text.length > 4096) text = `${text.slice(0, 4056)}\n\n<i>…truncated</i>`;
+  // admin sees nothing at all, which reads as a dead button. Cut on a tag
+  // boundary: a cut through "<b>…" made the whole screen unparseable.
+  if (text.length > 4096) text = `${capTelegramHtml(text, 4040)}\n\n<i>truncated</i>`;
   const opts = { parse_mode: "HTML" as const, reply_markup: kb };
+  const descOf = (err: unknown): string => String((err as { description?: string })?.description ?? err);
   if (edit && ctx.callbackQuery?.message) {
     try { await ctx.editMessageText(text, opts); return; } catch (err) {
       // "message is not modified" just means the view is already current —
       // re-sending it would spam a duplicate panel.
-      if (String((err as { description?: string })?.description ?? err).includes("not modified")) return;
+      if (descOf(err).includes("not modified")) return;
     }
   }
-  await ctx.reply(text, opts);
+  try {
+    await ctx.reply(text, opts);
+  } catch (err) {
+    // A product name/description with formatting Telegram refuses (a premium
+    // emoji this bot can't use, a stray "<" or "&", a broken tag) made EVERY
+    // screen of that product fail with "Something went wrong" — the product
+    // could not be opened, let alone edited. Show it anyway: first without
+    // premium emoji, then as plain text.
+    if (!/parse|entit|emoji|DOCUMENT_INVALID|tag|unsupported|unclosed|can't find end/i.test(descOf(err))) throw err;
+    const noPremium = text.replace(/<tg-emoji[^>]*>([\s\S]*?)<\/tg-emoji>/gi, "$1");
+    try { await ctx.reply(noPremium, opts); return; } catch { /* plain text next */ }
+    await ctx.reply(`${stripTelegramHtml(text).slice(0, 4000)}\n\n⚠️ This item's name or text has formatting Telegram refused — open ✏️ Name / ✏️ Description and save it again to fix it.`, { reply_markup: kb });
+  }
 }
 
 async function sendPanel(ctx: Ctx, edit: boolean): Promise<void> {
