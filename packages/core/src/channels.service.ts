@@ -38,7 +38,15 @@ export interface ChannelsConfig {
   feedMustJoin: boolean;
   /** Emoji used in the order-feed post, per slot (premium <tg-emoji> or a plain emoji). */
   feedEmoji: Partial<Record<FeedEmojiSlot, string>>;
+  /**
+   * How many orders are posted, in %: 100 = every order, 50 ≈ every second
+   * one… Picked at random, so the group never shows a pattern — and if nothing
+   * was posted for 6 hours, the next order is posted anyway.
+   */
+  feedRatePct: number;
 }
+
+export const FEED_RATES = [100, 50, 33, 20] as const;
 
 /** The places in an order-feed post that carry an emoji (admin: 📢 Channels → 🎨 Feed emoji). */
 export const FEED_EMOJI_SLOTS = {
@@ -47,8 +55,6 @@ export const FEED_EMOJI_SLOTS = {
   api: { def: "🔌", label: "Header — API order" },
   item: { def: "📦", label: "Product (when it has no emoji)" },
   price: { def: "💰", label: "Amount" },
-  buyer: { def: "👤", label: "Buyer" },
-  via: { def: "📲", label: "Ordered via" },
   instant: { def: "⚡", label: "Delivered instantly" },
   manual: { def: "🕐", label: "Delivered by the team" },
 } as const;
@@ -75,7 +81,7 @@ function cleanFeedEmojiMap(x: unknown): Partial<Record<FeedEmojiSlot, string>> {
 }
 
 const KEY = "channels.cfg";
-const DEFAULT: ChannelsConfig = { forceJoin: true, mustJoin: [], orderFeed: [], feedShowPrice: true, feedMustJoin: true, feedEmoji: {} };
+const DEFAULT: ChannelsConfig = { forceJoin: true, mustJoin: [], orderFeed: [], feedShowPrice: true, feedMustJoin: true, feedEmoji: {}, feedRatePct: 50 };
 let cache: { at: number; v: ChannelsConfig } | null = null;
 
 function cleanList(x: unknown): LinkedChat[] {
@@ -105,6 +111,7 @@ export async function getChannelsConfig(): Promise<ChannelsConfig> {
         feedShowPrice: r.feedShowPrice !== false,
         feedMustJoin: r.feedMustJoin !== false,
         feedEmoji: cleanFeedEmojiMap(r.feedEmoji),
+        feedRatePct: FEED_RATES.includes(Number(r.feedRatePct) as (typeof FEED_RATES)[number]) ? Number(r.feedRatePct) : DEFAULT.feedRatePct,
       };
     }
   } catch { /* defaults */ }
@@ -149,19 +156,10 @@ export async function activeMustJoin(): Promise<LinkedChat[]> {
 
 // ── Order feed ───────────────────────────────────────────────────────────────
 
-/** "Satyam" → "Sa***m": the feed is public, the buyer stays anonymous. */
-function maskName(n: string): string {
-  const s = n.replace(/^@/, "").trim();
-  if (!s) return "Customer";
-  if (s.length <= 2) return `${s[0]}*`;
-  return `${s.slice(0, 2)}***${s.slice(-1)}`;
-}
-
 export interface FeedOrder {
   channel: string;
   currency: string;
   valueMinor: number;
-  buyer: string;
   lines: Array<{ icon: string | null; name: string; variant: string; qty: number }>;
   more: number;
   instant: boolean;
@@ -172,8 +170,8 @@ export function buildFeedText(o: FeedOrder, cfg: Pick<ChannelsConfig, "feedShowP
   const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const e = (k: FeedEmojiSlot): string => cfg.feedEmoji[k] ?? FEED_EMOJI_SLOTS[k].def;
   const kind = o.channel === "API" ? "api" : o.channel === "WEB" ? "web" : "bot";
-  const head = kind === "api" ? `${e("api")} <b>New API order!</b>` : kind === "web" ? `${e("web")} <b>New website order!</b>` : `${e("bot")} <b>New order!</b>`;
-  const via = kind === "api" ? "<b>API order</b> (reseller)" : kind === "web" ? "Website" : "Telegram bot";
+  // Anonymous on purpose: no name, no id — just "someone bought".
+  const head = kind === "api" ? `${e("api")} <b>New API order</b> — someone just bought:` : kind === "web" ? `${e("web")} <b>Someone just bought on our website:</b>` : `${e("bot")} <b>Someone just bought:</b>`;
   const items = o.lines.map((l) => `${l.icon || e("item")} <b>${esc(l.name)}</b>${l.variant ? ` · ${esc(l.variant)}` : ""} <b>×${l.qty}</b>`);
   if (o.more > 0) items.push(`<i>… +${o.more} more</i>`);
   return [
@@ -181,10 +179,7 @@ export function buildFeedText(o: FeedOrder, cfg: Pick<ChannelsConfig, "feedShowP
     "",
     ...items,
     "",
-    ...(cfg.feedShowPrice ? [`${e("price")} <b>Total:</b> ${formatMinor(o.valueMinor, o.currency as CurrencyCode)}`] : []),
-    `${e("buyer")} <b>${kind === "api" ? "Reseller" : "Buyer"}:</b> ${esc(o.buyer)}`,
-    `${e("via")} <b>Via:</b> ${via}`,
-    "",
+    ...(cfg.feedShowPrice ? [`${e("price")} <b>Total:</b> ${formatMinor(o.valueMinor, o.currency as CurrencyCode)}`, ""] : []),
     o.instant ? `${e("instant")} <i>Delivered instantly</i>` : `${e("manual")} <i>Being delivered by our team</i>`,
   ].join("\n");
 }
@@ -193,9 +188,9 @@ export function buildFeedText(o: FeedOrder, cfg: Pick<ChannelsConfig, "feedShowP
 export function sampleFeedTexts(cfg: Pick<ChannelsConfig, "feedShowPrice" | "feedEmoji">): string[] {
   const base = { currency: "USD", valueMinor: 1299, more: 0 };
   return [
-    buildFeedText({ ...base, channel: "DIRECT", buyer: "Sa***m", instant: true, lines: [{ icon: null, name: "Netflix Premium 1 Month", variant: "", qty: 1 }] }, cfg),
-    buildFeedText({ ...base, channel: "WEB", buyer: "Ra***l", instant: true, lines: [{ icon: null, name: "Spotify Premium", variant: "12 months", qty: 2 }] }, cfg),
-    buildFeedText({ ...base, channel: "API", buyer: "Re***r", instant: false, lines: [{ icon: null, name: "ChatGPT Plus", variant: "", qty: 5 }] }, cfg),
+    buildFeedText({ ...base, channel: "DIRECT", instant: true, lines: [{ icon: null, name: "Netflix Premium 1 Month", variant: "", qty: 1 }] }, cfg),
+    buildFeedText({ ...base, channel: "WEB", instant: true, lines: [{ icon: null, name: "Spotify Premium", variant: "12 months", qty: 2 }] }, cfg),
+    buildFeedText({ ...base, channel: "API", instant: false, lines: [{ icon: null, name: "ChatGPT Plus", variant: "", qty: 5 }] }, cfg),
   ];
 }
 
@@ -208,11 +203,15 @@ export async function postOrderToFeed(orderId: string): Promise<void> {
   if (cfg.orderFeed.length === 0) return;
   const first = await getRedis().set(`feed:order:${orderId}`, "1", "EX", 7 * 86400, "NX").catch(() => "OK");
   if (first !== "OK") return;
+  // Only some orders are posted (🎲 setting); the group still gets one at
+  // least every 6 hours when there are orders.
+  const lastAt = Number(await getRedis().get("feed:lastpost").catch(() => null)) || 0;
+  const quiet = Date.now() - lastAt > 6 * 3600_000;
+  if (!quiet && Math.random() * 100 >= cfg.feedRatePct) return;
   const o = await prisma.order.findUnique({
     where: { id: orderId },
     select: {
       currency: true, subtotalMinor: true, discountMinor: true, createdAt: true, channel: true,
-      user: { select: { firstName: true, telegramHandle: true, email: true } },
       items: { select: { productNameSnap: true, variantNameSnap: true, quantity: true, variant: { select: { product: { select: { iconEmoji: true, nameHtml: true, name: true, fulfillmentMode: true, supplierId: true } } } } } },
     },
   });
@@ -231,7 +230,6 @@ export async function postOrderToFeed(orderId: string): Promise<void> {
     channel: o.channel,
     currency: o.currency,
     valueMinor: Math.max(0, o.subtotalMinor - o.discountMinor),
-    buyer: maskName(o.user.firstName ?? o.user.telegramHandle ?? o.user.email?.split("@")[0] ?? ""),
     lines: groups.slice(0, 6).map((g) => ({
       icon: iconOf.get(g.productNameSnap) ?? null,
       name: g.productNameSnap.replace(/^\s*\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*\s*/u, ""),
@@ -250,4 +248,5 @@ export async function postOrderToFeed(orderId: string): Promise<void> {
   for (const c of cfg.orderFeed) {
     await enqueueTelegramMessage(c.chatId, text, { buttons }).catch(() => undefined);
   }
+  await getRedis().set("feed:lastpost", String(Date.now()), "EX", 7 * 86400).catch(() => undefined);
 }

@@ -168,6 +168,7 @@ import {
   getChannelsConfig,
   setChannelsConfig,
   FEED_EMOJI_SLOTS,
+  FEED_RATES,
   cleanFeedEmoji,
   sampleFeedTexts,
   type FeedEmojiSlot,
@@ -1341,7 +1342,7 @@ async function feedEmojiView(ctx: Ctx): Promise<void> {
     "",
     "Tap a line, then send <b>one emoji</b> — a <b>premium (custom) emoji</b> works too. ⭐ = premium set, ✏️ = changed.",
     "",
-    "Every post in your order-feed group / channel uses these. API orders say <b>New API order!</b>, website orders <b>New website order!</b>.",
+    "Every post in your order-feed group / channel uses these. Posts say <b>Someone just bought…</b> (no name, no id); API orders say <b>New API order</b>.",
   ].join("\n"), kb, true);
 }
 
@@ -1357,6 +1358,8 @@ async function channelsView(ctx: Ctx): Promise<void> {
   kb.add(sbtn("➕ Add order-feed channel / group", cb("adm", "chadd", "feed"), "primary")).row();
   kb.text(c.feedShowPrice ? "💰 Feed shows price: ON" : "💰 Feed shows price: OFF", cb("adm", "chprice")).row();
   kb.text(c.feedMustJoin ? "🔒 Order feed must be joined too: ON" : "🔓 Order feed must be joined too: OFF", cb("adm", "chfeedmj")).row();
+  const rateLabel = (p: number) => (p >= 100 ? "every order" : p === 50 ? "about 1 in 2" : p === 33 ? "about 1 in 3" : "about 1 in 5");
+  kb.text(`🎲 Orders posted: ${rateLabel(c.feedRatePct)} — tap to change`, cb("adm", "chfeedrate")).row();
   kb.text("🎨 Feed emoji & 👁 preview", cb("adm", "chfeemo")).row();
   kb.text("◀️ Back", cb("adm", "m_content"));
   await show(ctx, [
@@ -1366,7 +1369,7 @@ async function channelsView(ctx: Ctx): Promise<void> {
     c.mustJoin.length ? c.mustJoin.map((x) => `${icon(x)} <b>${escapeHtml(x.title)}</b>${x.link ? "" : " ⚠️ no join link"}`).join("\n") : "<i>None yet.</i>",
     c.mustJoin.length && !c.forceJoin ? "<i>(switched off — nobody is asked to join)</i>" : "",
     "",
-    `🔔 <b>Order feed</b> — every paid order is posted here (buyer's name masked)${c.feedMustJoin ? ", and customers must join it too" : ""}.`,
+    `🔔 <b>Order feed</b> — "Someone just bought …" posts, with no name or id${c.feedRatePct < 100 ? ", for a random share of orders (at least one every 6 h)" : ", for every paid order"}${c.feedMustJoin ? ". Customers must join it too" : ""}.`,
     c.orderFeed.length ? c.orderFeed.map((x) => `${icon(x)} <b>${escapeHtml(x.title)}</b>`).join("\n") : "<i>None yet.</i>",
     "",
     "<i>Add the bot to each chat first — as an <b>admin</b> in channels. Tap a 🗑 row to remove it. Admins are never asked to join.</i>",
@@ -5155,6 +5158,12 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
       return channelsView(ctx);
     }
     case "chfeemo": return feedEmojiView(ctx);
+    case "chfeedrate": {
+      const c = await getChannelsConfig();
+      const i = FEED_RATES.indexOf(c.feedRatePct as (typeof FEED_RATES)[number]);
+      await setChannelsConfig({ feedRatePct: FEED_RATES[(i + 1) % FEED_RATES.length] ?? 50 });
+      return channelsView(ctx);
+    }
     case "chfe": {
       if (!(id in FEED_EMOJI_SLOTS)) return feedEmojiView(ctx);
       ctx.session.feedSlot = id;
