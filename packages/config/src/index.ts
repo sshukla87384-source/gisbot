@@ -105,6 +105,9 @@ const envSchema = z
     SMTP_PORT: z.string().optional(), // 465 (TLS) or 587 (STARTTLS); empty = 465
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(), // Gmail: an App Password, not the account password
+    // ── Web shop: "Continue with Google" (Google Cloud → OAuth client, type Web) ──
+    GOOGLE_CLIENT_ID: z.string().optional(),
+    GOOGLE_CLIENT_SECRET: z.string().optional(),
 
     // ── S3-compatible storage (optional until media/download phases) ──
     S3_ENDPOINT: z.string().url().optional(),

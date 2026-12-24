@@ -111,11 +111,24 @@ header.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);backgroun
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;background:rgba(18,21,42,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .tab{flex:1;text-align:center;padding:9px 0 7px;font-size:11px;color:var(--mut);cursor:pointer;font-weight:600}.tab span{display:block;font-size:21px;line-height:1.25}.tab.on{color:#fff}
 footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
+.ann{background:linear-gradient(90deg,rgba(124,92,255,.25),rgba(34,211,238,.18));border-bottom:1px solid var(--line);font-size:12.5px;font-weight:700;color:#dfe2ff;text-align:center;padding:7px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stats{display:flex;gap:10px;margin-top:18px;flex-wrap:wrap}.stats div{background:rgba(11,13,23,.45);border:1px solid var(--line);border-radius:14px;padding:10px 14px;min-width:96px}.stats b{display:block;font-size:20px}.stats span{font-size:12px;color:var(--mut)}
+.rail-t{display:flex;justify-content:space-between;align-items:center;margin:20px 0 10px}.rail-t h2{margin:0;font-size:19px}
+.rail{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory;scrollbar-width:thin}.rail .card{flex:0 0 190px;scroll-snap-align:start}
+.off{position:absolute;top:10px;right:10px;font-size:11px;font-weight:800;padding:4px 8px;border-radius:999px;background:var(--ok);color:#04130a}
+.why{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:30px 0 10px}.why div{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}.why b{display:block;margin:6px 0 4px;font-size:15px}.why p{margin:0;font-size:13px;color:var(--mut);line-height:1.5}.why i{font-style:normal;font-size:26px}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}.how div{background:linear-gradient(135deg,rgba(124,92,255,.14),rgba(34,211,238,.08));border:1px solid var(--line);border-radius:18px;padding:16px}.how em{font-style:normal;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:10px;background:linear-gradient(135deg,var(--acc),var(--acc2));font-weight:800;margin-bottom:8px}.how b{display:block;font-size:15px;margin-bottom:4px}.how p{margin:0;font-size:13px;color:var(--mut);line-height:1.5}
+.faq details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin:8px 0}.faq summary{cursor:pointer;font-weight:700;font-size:14.5px}.faq p{margin:8px 0 2px;color:var(--mut);font-size:13.5px;line-height:1.55}
+.foot{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:18px;text-align:left;border-top:1px solid var(--line);padding-top:22px;margin-top:30px}.foot h4{margin:0 0 8px;color:var(--tx);font-size:14px}.foot a{display:block;color:var(--mut);margin:5px 0;cursor:pointer}.foot a:hover{color:var(--tx)}.pays{display:flex;gap:6px;flex-wrap:wrap}.pays span{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px;font-weight:700;color:var(--tx)}
+.lbtn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;border-radius:14px;padding:12px 16px;font-weight:700;font-size:15px;cursor:pointer;border:1px solid var(--line);margin:8px 0;font-family:inherit}
+.lbtn.g{background:#fff;color:#1f1f1f;border-color:#dadce0}.lbtn.t{background:#229ED9;color:#fff;border-color:transparent}.lbtn.e{background:var(--card);color:var(--tx)}
+.or{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:12px;margin:10px 0}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
 .loginbox{text-align:center;padding:10px 0}.loginbox input{box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--tx);font-size:16px;font-family:inherit;outline:0}.loginbox input:focus{border-color:var(--acc)}
-@media (max-width:820px){.nav{display:none}.hero{grid-template-columns:1fr;padding:22px}.hero h1{font-size:26px}.tabs{display:flex}.grid{grid-template-columns:repeat(2,1fr);gap:10px}.cn{font-size:13.5px}.cp b{font-size:16px}.bar{gap:8px}.logo span{display:none}}
+@media (max-width:820px){.why{grid-template-columns:repeat(2,1fr)}.how{grid-template-columns:1fr}.foot{grid-template-columns:1fr 1fr}.nav{display:none}.hero{grid-template-columns:1fr;padding:22px}.hero h1{font-size:26px}.tabs{display:flex}.grid{grid-template-columns:repeat(2,1fr);gap:10px}.cn{font-size:13.5px}.cp b{font-size:16px}.bar{gap:8px}.logo span{display:none}}
 </style>
 </head>
 <body>
+<div class="ann">⚡ Instant delivery · 🛡 Replacement warranty · 🔒 Secure checkout · 💬 Support 24/7</div>
 <header class="top"><div class="wrap bar">
   <div class="logo" id="logo"><i>🛍</i><span>${esc(store)}</span></div>
   <div class="search">🔎<input id="q" placeholder="Search products…" autocomplete="off"></div>
@@ -128,17 +141,47 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
   <section class="page on" id="p-shop">
     <div class="hero" id="hero">
       <div><h1>Premium digital products, delivered instantly ⚡</h1><p>Accounts, keys and subscriptions — paid from your wallet, delivered in seconds, with replacement warranty.</p>
-        <button class="btn" id="heroShop">🛍 Shop now</button> <a class="btn ghost" id="heroTg" target="_blank" rel="noopener">✈️ Open in Telegram</a></div>
+        <button class="btn" id="heroShop">🛍 Shop now</button> <button class="btn ghost" id="heroLogin">🔐 Log in / Sign up</button> <a class="btn ghost" id="heroTg" target="_blank" rel="noopener" style="display:none">✈️ Also on Telegram</a>
+        <div class="stats"><div><b id="stP">—</b><span>Products</span></div><div><b>⚡ Instant</b><span>Auto delivery</span></div><div><b>🛡 Warranty</b><span>Replacements</span></div><div><b>24/7</b><span>Support</span></div></div></div>
       <div class="trust"><div>⚡ Instant delivery</div><div>🛡 Replacement warranty</div><div>🔒 Secure payments</div><div>💬 24/7 support</div></div>
     </div>
     <div class="chips" id="chips"></div>
+    <div id="rails"></div>
     <div class="sec-t"><h2 id="listTitle">All products</h2><span class="sub" id="count"></span></div>
     <div class="grid" id="grid"></div>
+    <div id="homeExtra">
+      <div class="rail-t"><h2>Why shop with us</h2></div>
+      <div class="why">
+        <div><i>⚡</i><b>Instant delivery</b><p>Most products arrive on this page and by email in seconds — day or night.</p></div>
+        <div><i>🛡</i><b>Replacement warranty</b><p>Something stops working inside the warranty? We replace it.</p></div>
+        <div><i>💰</i><b>One wallet</b><p>Top up once, buy in one tap. Your balance and orders are always in your account.</p></div>
+        <div><i>🔒</i><b>Your account, your way</b><p>Log in with Google, email or Telegram — they all open the same account.</p></div>
+      </div>
+      <div class="rail-t"><h2>How it works</h2></div>
+      <div class="how">
+        <div><em>1</em><b>Create your account</b><p>Google, an email code or Telegram — no password to remember.</p></div>
+        <div><em>2</em><b>Add balance</b><p>Top up your wallet with crypto (USDT and more) in a minute.</p></div>
+        <div><em>3</em><b>Buy &amp; get it instantly</b><p>Keys and accounts appear right away, with copy buttons and a .txt download.</p></div>
+      </div>
+      <div class="rail-t"><h2>Questions</h2></div>
+      <div class="faq">
+        <details><summary>How fast is delivery?</summary><p>Products marked ⚡ Instant are delivered the moment you pay. Items marked 🕐 are prepared by our team, usually within a few hours — you get an email when they are ready.</p></details>
+        <details><summary>Do I need Telegram?</summary><p>No. Log in with Google or with a code sent to your email. If you also use our Telegram bot, link it from Account and both share one wallet and order list.</p></details>
+        <details><summary>How do I pay?</summary><p>From your wallet. Add balance with crypto (USDT on several networks and more) — it is credited automatically once the payment confirms.</p></details>
+        <details><summary>What if something doesn't work?</summary><p>Inside the warranty period we replace it. Open the order in 📦 Orders and contact support with the order number.</p></details>
+        <details><summary>Where do I find what I bought?</summary><p>Everything is saved in 📦 Orders, with copy buttons. It is also emailed to you.</p></details>
+      </div>
+    </div>
   </section>
   <section class="page" id="p-orders"></section>
   <section class="page" id="p-wallet"></section>
   <section class="page" id="p-account"></section>
-  <footer>© ${esc(store)} · <a id="ftTg" target="_blank" rel="noopener">Telegram bot</a> · Digital goods are delivered instantly after payment.</footer>
+  <footer><div class="foot">
+    <div><h4>${esc(store)}</h4><div>Premium digital products — accounts, keys and subscriptions, delivered instantly with warranty.</div><div class="pays" style="margin-top:10px"><span>💰 Wallet</span><span>🪙 USDT</span><span>₿ Crypto</span></div></div>
+    <div><h4>Shop</h4><a data-go="shop">All products</a><a data-go="orders">My orders</a><a data-go="wallet">Wallet</a></div>
+    <div><h4>Account</h4><a data-go="account">My account</a><a id="ftLogin">Log in / Sign up</a></div>
+    <div><h4>Help</h4><a data-go="support">Support</a><a id="ftTg" target="_blank" rel="noopener" style="display:none">Telegram bot</a></div>
+  </div><div style="margin-top:18px">© ${esc(store)} · Digital goods are delivered instantly after payment.</div></footer>
 </main>
 
 <nav class="tabs" id="tabs">
@@ -193,13 +236,27 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
   // ── navigation ──
   function go(name){
     if (name === "home") { name = "shop"; window.scrollTo({ top: 0, behavior: "smooth" }); }
-    if (name === "support") { if (cfg.bot) window.open("https://t.me/" + cfg.bot + "?start=support", "_blank"); else toast("Support is in our Telegram bot"); return; }
+    if (name === "support") {
+      if (cfg.bot) { window.open("https://t.me/" + cfg.bot + "?start=support", "_blank"); return; }
+      openModal("💬 Support", '<p>Need help with an order? Open it in 📦 <b>Orders</b> and reply to its email with your order number — we answer around the clock.</p><button class="btn block" id="supO">📦 My orders</button>');
+      $("supO").onclick = function(){ closeModal(); go("orders"); };
+      return;
+    }
     Array.prototype.forEach.call(document.querySelectorAll(".page"), function(p){ p.classList.toggle("on", p.id === "p-" + name); });
     Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function(t){ t.classList.toggle("on", t.getAttribute("data-go") === name); });
     if (name === "orders") loadOrders(1); if (name === "wallet") loadWallet(); if (name === "account") loadAccount();
     if (name !== "shop") window.scrollTo(0, 0);
   }
   $("logo").onclick = function(){ go("shop"); };
+  $("heroLogin").onclick = function(){ if (me) go("account"); else needLogin(); };
+  $("ftLogin").onclick = function(){ if (me) go("account"); else needLogin(); };
+  (function(){
+    // Back from Google: say how it went, then tidy the address bar.
+    var lg = new URLSearchParams(location.search).get("login"); if (!lg) return;
+    var msg = { ok: "Welcome! 👋", google_linked: "✅ Google linked to your account", google_off: "Google login is not set up yet", google_expired: "That took too long — please try again", google_taken: "That Google email already belongs to another account", banned: "This account is suspended" }[lg] || "Google login failed — please try again";
+    setTimeout(function(){ toast(msg); }, 400);
+    var u = new URL(location.href); u.searchParams.delete("login"); history.replaceState(null, "", u.pathname + u.search + u.hash);
+  })();
   $("heroShop").onclick = function(){ $("chips").scrollIntoView({ behavior: "smooth" }); };
 
   // ── login: Telegram (confirm in our bot) or email (6-digit code) ──
@@ -210,14 +267,21 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
   }
   function needLogin(after){
     loginAfter = after || null;
-    var h = '<div class="loginbox"><p class="sub">Log in or create your account — it takes a few seconds.</p>';
-    if (cfg.bot) h += '<button class="btn block" id="lgTg">✈️ Continue with Telegram</button><p class="sub" style="margin:6px 0 14px">Same wallet and orders as in our Telegram bot.</p>';
-    if (cfg.emailLogin) h += '<button class="btn ghost block" id="lgMail">✉️ Continue with Email</button><p class="sub" style="margin-top:6px">We email you a 6-digit code — no password.</p>';
-    if (!cfg.bot && !cfg.emailLogin) h += '<p>Login is not configured yet.</p>';
-    h += '</div>';
-    openModal("Log in", h);
+    var h = '<div class="loginbox"><p class="sub">Log in or create your account — it takes a few seconds. All options open the <b>same</b> account.</p>';
+    if (cfg.googleLogin) h += '<button class="lbtn g" id="lgG"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>';
+    if (cfg.emailLogin) h += '<button class="lbtn e" id="lgMail">✉️ Continue with Email (code)</button>';
+    if (cfg.bot) h += '<button class="lbtn t" id="lgTg">✈️ Continue with Telegram</button>';
+    if (!cfg.bot && !cfg.emailLogin && !cfg.googleLogin) h += '<p>Login is not configured yet.</p>';
+    h += '<p class="sub" style="margin-top:12px">No password needed. New here? Logging in creates your account.</p></div>';
+    openModal("Log in / Sign up", h);
+    if ($("lgG")) $("lgG").onclick = function(){ googleGo(); };
     if ($("lgTg")) $("lgTg").onclick = function(){ telegramLogin("auth/bot/start"); };
     if ($("lgMail")) $("lgMail").onclick = function(){ emailLogin("auth/email/start", "auth/email/verify"); };
+  }
+  /** Google: a full-page trip to Google and back (the server finishes the login). */
+  function googleGo(){
+    var ref = null; try { ref = localStorage.getItem("ref"); } catch (e) {}
+    location.href = API + "auth/google?ret=" + encodeURIComponent(location.pathname) + (ref ? "&ref=" + encodeURIComponent(ref) : "");
   }
   /** Telegram: get a one-time link, the customer taps ✅ in the bot, this page polls. */
   function telegramLogin(startPath){
@@ -279,6 +343,7 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
   }
   function header(){
     $("me").innerHTML = me ? ("💰 " + money(me.balanceMinor, me.walletCurrency) + " · " + esc(me.firstName || "Me")) : "🔐 Log in";
+    if ($("heroLogin")) $("heroLogin").textContent = me ? "👤 My account" : "🔐 Log in / Sign up";
   }
   $("me").onclick = function(){ if (me) go("account"); else needLogin(); };
   $("cur").onchange = function(){
@@ -298,22 +363,40 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
     $("chips").innerHTML = h;
     Array.prototype.forEach.call($("chips").children, function(el){ el.onclick = function(){ catFilter = el.getAttribute("data-c"); renderChips(); renderGrid(); }; });
   }
+  function cardHtml(p){
+    var stock = !p.inStock ? "❌ Sold out" : (p.stock == null ? "∞ in stock" : p.stock + " left");
+    var off = p.inStock && p.wasPriceMinor && p.fromPriceMinor && p.wasPriceMinor > p.fromPriceMinor ? Math.round((1 - p.fromPriceMinor / p.wasPriceMinor) * 100) : 0;
+    return '<div class="card' + (p.inStock ? "" : " out") + '" data-p="' + esc(p.id) + '">'
+      + (p.onSale ? '<span class="tag">🔥 SALE</span>' : (!p.inStock ? '<span class="tag out">Sold out</span>' : ""))
+      + (off >= 5 ? '<span class="off">-' + off + '%</span>' : "")
+      + '<div class="thumb">' + (p.imageUrl ? '<img loading="lazy" src="' + esc(p.imageUrl) + '" alt="">' : esc(p.iconEmoji || "🛍")) + '</div>'
+      + '<div class="cb"><div class="cn">' + esc(p.name) + '</div>'
+      + '<div class="cp"><b>' + money(p.fromPriceMinor, cat.currency) + '</b>' + (p.wasPriceMinor ? '<span class="was">' + money(p.wasPriceMinor, cat.currency) + '</span>' : "") + '</div>'
+      + '<div class="cm"><span>' + stock + '</span><span>' + (p.rating ? "⭐ " + p.rating : "") + '</span></div></div></div>';
+  }
+  function renderRails(show){
+    var el = $("rails"); if (!el) return;
+    if (!show) { el.innerHTML = ""; return; }
+    var live = cat.products.filter(function(p){ return p.inStock && p.fromPriceMinor != null; });
+    var deals = live.filter(function(p){ return p.onSale || (p.wasPriceMinor && p.wasPriceMinor > p.fromPriceMinor); }).slice(0, 12);
+    var top = live.filter(function(p){ return p.rating; }).sort(function(a, b){ return (b.rating - a.rating) || (b.ratingCount - a.ratingCount); }).slice(0, 12);
+    var h = "";
+    if (deals.length) h += '<div class="rail-t"><h2>🔥 Deals</h2><span class="sub">' + deals.length + ' on sale</span></div><div class="rail">' + deals.map(cardHtml).join("") + '</div>';
+    if (top.length >= 3) h += '<div class="rail-t"><h2>⭐ Top rated</h2></div><div class="rail">' + top.map(cardHtml).join("") + '</div>';
+    el.innerHTML = h;
+  }
   function renderGrid(){
     var q = query.trim().toLowerCase();
     var list = cat.products.filter(function(p){ return (catFilter === "all" || p.categoryId === catFilter) && (!q || p.name.toLowerCase().indexOf(q) >= 0 || (p.description || "").toLowerCase().indexOf(q) >= 0); });
     var c = catFilter === "all" ? null : cat.categories.filter(function(x){ return x.id === catFilter; })[0];
     $("listTitle").textContent = q ? ("Results for “" + query + "”") : (c ? c.name : "All products");
     $("count").textContent = list.length + " product" + (list.length === 1 ? "" : "s");
+    var home = !q && catFilter === "all";
+    renderRails(home);
+    if ($("homeExtra")) $("homeExtra").style.display = home ? "" : "none";
+    if ($("stP")) $("stP").textContent = String(cat.products.length);
     if (!list.length) { $("grid").innerHTML = '<div class="empty">Nothing found. Try another word.</div>'; return; }
-    $("grid").innerHTML = list.map(function(p){
-      var stock = !p.inStock ? "❌ Sold out" : (p.stock == null ? "∞ in stock" : p.stock + " left");
-      return '<div class="card' + (p.inStock ? "" : " out") + '" data-p="' + esc(p.id) + '">'
-        + (p.onSale ? '<span class="tag">🔥 SALE</span>' : (!p.inStock ? '<span class="tag out">Sold out</span>' : ""))
-        + '<div class="thumb">' + (p.imageUrl ? '<img loading="lazy" src="' + esc(p.imageUrl) + '" alt="">' : esc(p.iconEmoji || "🛍")) + '</div>'
-        + '<div class="cb"><div class="cn">' + esc(p.name) + '</div>'
-        + '<div class="cp"><b>' + money(p.fromPriceMinor, cat.currency) + '</b>' + (p.wasPriceMinor ? '<span class="was">' + money(p.wasPriceMinor, cat.currency) + '</span>' : "") + '</div>'
-        + '<div class="cm"><span>' + stock + '</span><span>' + (p.rating ? "⭐ " + p.rating : "") + '</span></div></div></div>';
-    }).join("");
+    $("grid").innerHTML = list.map(cardHtml).join("");
     Array.prototype.forEach.call(document.querySelectorAll("[data-p]"), function(el){ el.onclick = function(){ openProduct(el.getAttribute("data-p")); }; });
   }
   var qT; $("q").oninput = function(){ clearTimeout(qT); qT = setTimeout(function(){ query = $("q").value; go("shop"); if (cat) renderGrid(); }, 160); };
@@ -493,11 +576,12 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
           + (r.held && r.held.readyMinor > 0 ? '<button class="btn ok block" id="rc">Claim ' + money(r.held.readyMinor, r.held.currency) + '</button>' : "") + '</div>';
       }
       h += '<div class="panel"><h3>⚙️ Settings</h3><div class="row"><span>Currency</span><b>' + esc(u.currency) + '</b></div><div class="row"><span>✈️ Telegram</span>' + (u.telegramId ? '<b>Linked' + (u.handle ? ' · @' + esc(u.handle) : "") + '</b>' : (cfg.bot ? '<button class="btn ghost" id="lnTg" style="padding:8px 12px">🔗 Link Telegram</button>' : '<span class="sub">—</span>')) + '</div>'
-        + '<div class="row"><span>✉️ Email</span>' + (u.email ? '<b>' + esc(u.email) + '</b>' : (cfg.emailLogin ? '<button class="btn ghost" id="lnMail" style="padding:8px 12px">➕ Add email</button>' : '<span class="sub">—</span>')) + '</div>'
+        + '<div class="row"><span>✉️ Email</span>' + (u.email ? '<b>' + esc(u.email) + '</b>' : ((cfg.googleLogin ? '<button class="btn ghost" id="lnG" style="padding:8px 12px">🔗 Link Google</button> ' : "") + (cfg.emailLogin ? '<button class="btn ghost" id="lnMail" style="padding:8px 12px">➕ Add email</button>' : "") || '<span class="sub">—</span>')) + '</div>'
         + (cfg.bot ? '<a class="btn ghost block" style="text-align:center;margin:10px 0" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '">✈️ Open the bot</a>' : "") + '<button class="btn ghost block" id="lo">🚪 Log out</button></div>';
       el.innerHTML = h;
       if ($("rc")) $("rc").onclick = function(){ api("referral/claim", {}).then(function(c){ toast(c.credited ? "✅ Added to your wallet" : "Nothing to claim yet"); loadMe(); loadAccount(); }).catch(function(e){ toast(e.message); }); };
       if ($("lnTg")) $("lnTg").onclick = function(){ openModal("Link Telegram", ""); telegramLogin("account/telegram/start"); };
+      if ($("lnG")) $("lnG").onclick = function(){ googleGo(); };
       if ($("lnMail")) $("lnMail").onclick = function(){ openModal("Add email", ""); emailLogin("account/email/start", "account/email/verify", "Add your email"); };
       $("lo").onclick = function(){ api("auth/logout", {}).then(function(){ me = null; header(); go("shop"); toast("Logged out"); }); };
     }).catch(function(e){ el.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
@@ -507,7 +591,8 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
   $("cur").value = currency;
   api("config").then(function(c){
     cfg = c;
-    if (c.bot) { $("heroTg").href = "https://t.me/" + c.bot; $("ftTg").href = "https://t.me/" + c.bot; } else { $("heroTg").style.display = "none"; }
+    // Telegram is optional: its buttons appear only when a bot is set up.
+    if (c.bot) { $("heroTg").href = "https://t.me/" + c.bot; $("heroTg").style.display = ""; $("ftTg").href = "https://t.me/" + c.bot; $("ftTg").style.display = ""; }
   }).catch(function(){}).then(loadMe).then(loadCatalog);
   if (location.hash && /^#(orders|wallet|account)$/.test(location.hash)) setTimeout(function(){ go(location.hash.slice(1)); }, 300);
   document.title = STORE + " — Digital store";

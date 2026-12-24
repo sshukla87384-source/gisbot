@@ -159,6 +159,12 @@ export function normalizeEmail(raw: string): string | null {
   return e.length <= 254 && EMAIL_RE.test(e) ? e : null;
 }
 
+/** Can the website offer "Continue with Google"? */
+export function googleLoginAvailable(): boolean {
+  const c = loadConfig();
+  return Boolean(c.GOOGLE_CLIENT_ID?.trim() && c.GOOGLE_CLIENT_SECRET?.trim());
+}
+
 /** Can the website offer "log in with email"? (needs SMTP or Resend + EMAIL_FROM) */
 export function emailLoginAvailable(): boolean {
   return emailSendingConfigured();
@@ -205,7 +211,7 @@ async function isEmptyAccount(userId: string): Promise<boolean> {
 }
 
 /** The customer for a verified email — found, or created like a new bot customer (wallet, role, referral). */
-export async function webEmailLoginUser(email: string, ref?: string | null): Promise<{ id: string; status: string }> {
+export async function webEmailLoginUser(email: string, ref?: string | null, displayName?: string | null): Promise<{ id: string; status: string }> {
   const existing = await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } }, select: { id: true, status: true, emailVerified: true } });
   if (existing) {
     if (!existing.emailVerified) await prisma.user.update({ where: { id: existing.id }, data: { emailVerified: true } });
@@ -218,7 +224,7 @@ export async function webEmailLoginUser(email: string, ref?: string | null): Pro
   }
   const customerRole = await prisma.role.findUnique({ where: { name: "CUSTOMER" } });
   const currency = "USD" as Currency;
-  const name = (email.split("@")[0] ?? "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 30) || "Customer";
+  const name = (displayName ?? "").replace(/[<>&"]/g, "").trim().slice(0, 40) || (email.split("@")[0] ?? "").replace(/[^A-Za-z0-9._-]/g, "").slice(0, 30) || "Customer";
   const user = await prisma.user.create({
     data: {
       email,

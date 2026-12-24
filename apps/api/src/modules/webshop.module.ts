@@ -29,12 +29,14 @@ import {
   linkEmailToUser,
   linkBotUserToAccount,
   createBotLogin,
+  googleLoginAvailable,
   takeBotLogin,
   type TelegramLogin,
 } from "@gis/core";
 import { loadConfig } from "@gis/config";
 import { isCoreError } from "@gis/shared";
 import { prisma, type Currency } from "@gis/database";
+import { randomBytes } from "node:crypto";
 import { Body, Controller, Get, Header, Module, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
@@ -138,6 +140,7 @@ export class WebShopController {
       website: site,
       enabled: await getWebShopEnabled(),
       emailLogin: emailLoginAvailable(),
+      googleLogin: googleLoginAvailable(),
       networks: nets.map((n) => ({ code: n.code, label: n.label, asset: n.asset, chain: n.chain, emoji: n.emoji })),
     };
   }
@@ -229,6 +232,83 @@ export class WebShopController {
     const r = await linkEmailToUser(user.id, email);
     if (!r.ok) throw new ApiError(409, "EMAIL_TAKEN", r.message);
     return { ok: true, email };
+  }
+
+  // ── Continue with Google (OAuth 2.0 / OpenID, server side — no SDK) ──
+  //
+  // Google's verified email is the account: the same customer as an email-code
+  // login, and — once they linked it — as their Telegram account. Signed in
+  // already (e.g. with Telegram)? Then Google ADDS that email to the account.
+
+  @Get("auth/google")
+  @SkipEnvelope()
+  async googleStart(@Req() req: ApiRequest, @Res() res: ApiResponse, @Query("ret") ret?: string, @Query("ref") ref?: string) {
+    const origin = this.origin(req);
+    const back = this.safeRet(ret, origin);
+    if (!googleLoginAvailable() || !origin) { res.redirect(302, `${back}${back.includes("?") ? "&" : "?"}login=google_off`); return; }
+    await limit(`g-ip:${req.ip}`, 20, 600);
+    const state = randomBytes(24).toString("hex");
+    await getRedis().set(`gst:${state}`, JSON.stringify({ back, ref: ref && /^[A-Za-z0-9_-]{3,40}$/.test(ref) ? ref : null }), "EX", 600);
+    res.cookie("gis_gst", state, { httpOnly: true, secure: loadConfig().NODE_ENV === "production", sameSite: "lax", path: "/api/v1/shop/auth/google", maxAge: 600_000 });
+    const q = new URLSearchParams({
+      client_id: loadConfig().GOOGLE_CLIENT_ID ?? "",
+      redirect_uri: `${origin}/api/v1/shop/auth/google/callback`,
+      response_type: "code",
+      scope: "openid email profile",
+      state,
+      prompt: "select_account",
+    });
+    res.redirect(302, `https://accounts.google.com/o/oauth2/v2/auth?${q.toString()}`);
+  }
+
+  @Get("auth/google/callback")
+  @SkipEnvelope()
+  async googleCallback(@Req() req: ApiRequest, @Res() res: ApiResponse, @Query("code") code?: string, @Query("state") state?: string) {
+    const origin = this.origin(req);
+    const fail = (why: string, back = this.safeRet(undefined, origin)) => res.redirect(302, `${back}${back.includes("?") ? "&" : "?"}login=${encodeURIComponent(why)}`);
+    const cookieState = (req.cookies as Record<string, string> | undefined)?.gis_gst;
+    res.clearCookie("gis_gst", { path: "/api/v1/shop/auth/google" });
+    if (!origin || !code || !state || !cookieState || cookieState !== state || !/^[a-f0-9]{48}$/.test(state)) { fail("google_failed"); return; }
+    const raw = await getRedis().get(`gst:${state}`).catch(() => null);
+    await getRedis().del(`gst:${state}`).catch(() => undefined);
+    if (!raw) { fail("google_expired"); return; }
+    const st = JSON.parse(raw) as { back: string; ref: string | null };
+    const cfg = loadConfig();
+    try {
+      const tr = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ code: code.slice(0, 2048), client_id: cfg.GOOGLE_CLIENT_ID ?? "", client_secret: cfg.GOOGLE_CLIENT_SECRET ?? "", redirect_uri: `${origin}/api/v1/shop/auth/google/callback`, grant_type: "authorization_code" }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      const tok = (await tr.json().catch(() => ({}))) as { id_token?: string };
+      // The id_token comes straight from Google over TLS in exchange for our
+      // secret, so its claims can be read without re-checking its signature
+      // (OpenID Connect Core §3.1.3.7) — but audience, issuer, expiry and
+      // email_verified are still checked.
+      const claims = JSON.parse(Buffer.from((tok.id_token ?? "").split(".")[1] ?? "", "base64url").toString("utf8") || "{}") as { aud?: string; iss?: string; exp?: number; email?: string; email_verified?: boolean | string; name?: string; given_name?: string };
+      const okIss = claims.iss === "https://accounts.google.com" || claims.iss === "accounts.google.com";
+      const verified = claims.email_verified === true || claims.email_verified === "true";
+      const email = normalizeEmail(claims.email ?? "");
+      if (!tr.ok || claims.aud !== cfg.GOOGLE_CLIENT_ID || !okIss || !claims.exp || claims.exp * 1000 < Date.now() || !verified || !email) { fail("google_failed", st.back); return; }
+      // Already signed in (e.g. with Telegram)? Add this Google email to that account.
+      const current = await webSessionUser(this.cookie(req)).catch(() => null);
+      if (current) {
+        if (current.email && current.email.toLowerCase() === email) { res.redirect(302, st.back); return; }
+        if (!current.email) {
+          const l = await linkEmailToUser(current.id, email);
+          if (!l.ok) { fail("google_taken", st.back); return; }
+          res.redirect(302, `${st.back}${st.back.includes("?") ? "&" : "?"}login=google_linked`);
+          return;
+        }
+      }
+      const u = await webEmailLoginUser(email, st.ref, claims.name ?? claims.given_name ?? null);
+      if (u.status !== "ACTIVE") { fail("banned", st.back); return; }
+      await this.startSession(res, u.id);
+      res.redirect(302, `${st.back}${st.back.includes("?") ? "&" : "?"}login=ok`);
+    } catch {
+      fail("google_failed", st.back);
+    }
   }
 
   // ── Telegram login through the bot: works on phones and needs no BotFather domain ──
@@ -415,6 +495,25 @@ export class WebShopController {
 
   private cookie(req: ApiRequest): string | undefined {
     return (req.cookies as Record<string, string> | undefined)?.[COOKIE];
+  }
+
+  /** https://<host> of this request — only our own hosts (API host or SHOP_DOMAIN). */
+  private origin(req: ApiRequest): string | null {
+    const host = String(req.headers["x-forwarded-host"] ?? req.headers.host ?? "").split(",")[0]?.trim().toLowerCase() ?? "";
+    if (!/^[a-z0-9.-]+(:\d+)?$/.test(host)) return null;
+    const allowed = new Set<string>();
+    try { const u = new URL(loadConfig().PUBLIC_API_URL ?? ""); allowed.add(u.host.toLowerCase()); } catch { /* none */ }
+    const sd = (process.env.SHOP_DOMAIN ?? "").trim().replace(/^https?:\/\//i, "").replace(/[/?#].*$/, "").toLowerCase();
+    if (sd) { allowed.add(sd); allowed.add(`www.${sd}`); }
+    if (!allowed.has(host)) return null;
+    return `https://${host}`;
+  }
+
+  /** Where to land after Google: a path on THIS site only (never another site). */
+  private safeRet(ret: string | undefined, origin: string | null): string {
+    const def = origin && process.env.SHOP_DOMAIN && origin.includes((process.env.SHOP_DOMAIN ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "")) ? "/" : "/shop";
+    const r = typeof ret === "string" && /^\/(?!\/)[A-Za-z0-9/_\-.]*$/.test(ret) && ret.length < 200 ? ret : def;
+    return `${origin ?? ""}${r}`;
   }
 
   private emailOf(body: unknown): string {
