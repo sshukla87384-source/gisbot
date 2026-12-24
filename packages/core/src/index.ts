@@ -27,6 +27,7 @@ export * from "./channels.service.js";
 export * from "./web-shop.service.js";
 export * from "./web-shop-url.js";
 export * from "./effects.service.js";
+export * from "./reseller-access.service.js";
 export * from "./smtp.js";
 export * from "./support/ticket.service.js";
 export * from "./finance.service.js";

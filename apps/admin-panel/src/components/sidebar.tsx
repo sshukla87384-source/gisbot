@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3, Boxes, ClipboardList, FileClock, LayoutDashboard, LogOut, Package,
-  Settings, Ticket, Users, Wallet, BadgePercent, Megaphone, KeyRound, SlidersHorizontal, Bot,
+  Settings, Ticket, Users, Wallet, BadgePercent, Megaphone, KeyRound, SlidersHorizontal, Bot, Store,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -18,6 +18,7 @@ const NAV = [
   { href: "/products", label: "Products", icon: Package },
   { href: "/inventory", label: "Inventory", icon: Boxes },
   { href: "/users", label: "Users", icon: Users },
+  { href: "/resellers", label: "Reseller sign-ups", icon: Store },
   { href: "/withdrawals", label: "Withdrawals", icon: Wallet },
   { href: "/coupons", label: "Coupons", icon: BadgePercent },
   { href: "/tickets", label: "Tickets", icon: Ticket },

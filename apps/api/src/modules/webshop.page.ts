@@ -282,10 +282,49 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     var opt = { method: method || (body ? "POST" : "GET"), credentials: "same-origin", headers: { "Accept": "application/json" } };
     if (body || opt.method === "POST") { opt.headers["Content-Type"] = "application/json"; opt.headers["X-Shop"] = "1"; opt.body = JSON.stringify(body || {}); }
     return fetch(API + path, opt).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){
-      if (!r.ok || j.success === false) { var er = new Error((j.error && j.error.message) || ("Error " + r.status)); er.code = j.error && j.error.code; er.status = r.status; throw er; }
+      if (!r.ok || j.success === false) { var er = new Error((j.error && j.error.message) || ("Error " + r.status)); er.code = j.error && j.error.code; er.status = r.status; if (er.code === "RESELLER_REQUIRED") setTimeout(function(){ resellerModal(); }, 50); throw er; }
       return j.data !== undefined ? j.data : j;
     }); });
   }
+  // ── 🏪 reseller sign-up (approval by the owner, or instant with an invite link) ──
+  function resellerModal(){
+    if (!me) { needLogin(function(){ resellerModal(); }); return; }
+    api("reseller").then(function(st){
+      if (st.status === "approved") { openModal("🏪 Reseller account", '<p>✅ You are an approved reseller — reseller prices, wallet top-ups and the API are all open to you.</p><button class="btn block" id="rsOk">Great</button>'); $("rsOk").onclick = closeModal; return; }
+      if (st.status === "pending") { openModal("🏪 Application received", '<p>⏳ <b>Your application is being reviewed.</b></p><p class="sub">Most applications are reviewed the same day. You\u2019ll get a message on Telegram and/or email as soon as it\u2019s approved.</p><p class="sub">Have an invite code from us? Enter it to be approved instantly:</p><input class="field" id="rsInv" placeholder="Invite code" maxlength="24"><button class="btn block" id="rsInvGo">Use invite</button>'); $("rsInvGo").onclick = function(){ var c = ($("rsInv").value || "").trim(); if (!c) { toast("Enter the code"); return; } applyReseller({ invite: c }, true); }; return; }
+      var inv = ""; try { inv = localStorage.getItem("invite") || ""; } catch (e) {}
+      var h = (st.status === "rejected" ? '<p class="sub" style="color:#fca5a5">Your last application wasn\u2019t approved' + (st.note ? ': ' + esc(st.note) : "") + '. You can update it and apply again.</p>' : "")
+        + '<p>This store is for <b>resellers</b>. Tell us a little about how you sell — the owner reviews every application. <span class="sub">(Buying for yourself? <a href="/" >See our customer store</a>.)</span></p>'
+        + '<div class="qcard"><h4>✅ What we look for</h4>An active place where you sell (Telegram channel/group, website, marketplace, social page) · a way to reach you · agreement to our <a href="/terms" target="_blank">terms</a>.</div>'
+        + '<label class="sub">Your name *</label><input class="field" id="rsN" maxlength="80" value="' + esc(me.firstName || "") + '">'
+        + '<label class="sub">Business / shop name</label><input class="field" id="rsB" maxlength="120">'
+        + '<label class="sub">Where do you sell? *</label><input class="field" id="rsC" maxlength="300" placeholder="e.g. Telegram channel, website, Instagram, WhatsApp groups">'
+        + '<label class="sub">Links (channel, website, page)</label><input class="field" id="rsL" maxlength="600" placeholder="https://t.me/yourchannel, https://yourshop.com">'
+        + '<label class="sub">Expected monthly purchases</label><select class="field" id="rsV"><option value="">Choose…</option><option>Under $100</option><option>$100 – $500</option><option>$500 – $2,000</option><option>$2,000+</option></select>'
+        + '<label class="sub">Country</label><input class="field" id="rsCo" maxlength="60">'
+        + '<label class="sub">Contact (Telegram @username or phone)</label><input class="field" id="rsT" maxlength="120" value="' + esc(me.handle ? "@" + me.handle : "") + '">'
+        + '<label class="sub">Invite code (optional — approves instantly)</label><input class="field" id="rsI" maxlength="24" value="' + esc(inv) + '">'
+        + '<label style="display:flex;gap:8px;align-items:flex-start;margin:10px 0"><input type="checkbox" id="rsA" style="margin-top:4px"><span class="sub">I agree to the <a href="/terms" target="_blank">Terms</a> and <a href="/refund-policy" target="_blank">Refund Policy</a>.</span></label>'
+        + '<button class="btn ok block" id="rsGo">Submit application</button>';
+      openModal("🏪 Become a reseller", h);
+      $("rsGo").onclick = function(){
+        var d = { name: ($("rsN").value || "").trim(), business: ($("rsB").value || "").trim() || undefined, channels: ($("rsC").value || "").trim(), links: ($("rsL").value || "").trim() || undefined, volume: $("rsV").value || undefined, country: ($("rsCo").value || "").trim() || undefined, contact: ($("rsT").value || "").trim() || undefined, invite: ($("rsI").value || "").trim() || undefined, agree: $("rsA").checked };
+        if (d.name.length < 2 || d.channels.length < 2) { toast("Add your name and where you sell"); return; }
+        if (!d.agree) { toast("Please accept the terms"); return; }
+        applyReseller(d, false);
+      };
+    }).catch(function(e){ toast(e.message); });
+  }
+  function applyReseller(d, inviteOnly){
+    var body = inviteOnly ? { name: me.firstName || "Reseller", channels: "invite", invite: d.invite, agree: true } : d;
+    api("reseller/apply", body).then(function(r){
+      try { localStorage.removeItem("invite"); } catch (e) {}
+      if (r.status === "approved") { openModal("🎉 Approved!", '<p>✅ <b>Welcome aboard!</b> Your reseller account is active — reseller prices, wallet top-ups and the API are open.</p><button class="btn block" id="rsDone">Start shopping</button>'); $("rsDone").onclick = function(){ closeModal(); go("shop"); }; }
+      else if (inviteOnly) { toast("That invite code isn\u2019t valid (or was already used)"); }
+      else { openModal("📨 Application sent", '<p>Thanks! <b>Your application is with the owner.</b></p><p class="sub">You\u2019ll get a message on Telegram and/or email as soon as it\u2019s reviewed — usually the same day.</p><button class="btn block" id="rsDone">OK</button>'); $("rsDone").onclick = closeModal; }
+    }).catch(function(e){ toast(e.message); });
+  }
+
   function copyBtn(v){ return '<button class="copy" data-copy="' + esc(v) + '">Copy</button>'; }
   document.addEventListener("click", function(e){
     var b = e.target.closest && e.target.closest("[data-copy]");
@@ -717,8 +756,8 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
   // ── account ──
   function loadAccount(){
     var el = $("p-account"); if (!me) { gate(el, "Your account"); return; }
-    Promise.all([api("me"), api("referral").catch(function(){ return null; }), api("apikey").catch(function(){ return null; })]).then(function(a){
-      var u = a[0], r = a[1], k = a[2];
+    Promise.all([api("me"), api("referral").catch(function(){ return null; }), api("apikey").catch(function(){ return null; }), api("reseller").catch(function(){ return null; })]).then(function(a){
+      var u = a[0], r = a[1], k = a[2], rs = a[3];
       var h = '<div class="panel"><h3>👤 ' + esc(u.firstName || "My account") + (u.handle ? ' <span class="sub">@' + esc(u.handle) + '</span>' : "") + '</h3>'
         + '<div class="row"><span>💰 Wallet</span><b>' + money(u.balanceMinor, u.walletCurrency) + '</b></div><div class="row"><span>📦 Orders</span><b>' + u.orders + '</b></div>'
         + (u.tier ? '<div class="row"><span>🏆 Tier</span><b>' + esc(u.tier.name) + '</b></div>' + (u.tier.next ? '<div class="sub">' + money(u.tier.next.toNextMinor, u.tier.next.currency) + ' more to reach ' + esc(u.tier.next.name) + '</div><div style="height:8px;background:var(--card2);border-radius:99px;margin:8px 0"><div style="height:8px;border-radius:99px;width:' + (u.tier.progressPct || 0) + '%;background:linear-gradient(90deg,var(--acc),var(--acc2))"></div></div>' : "") : "")
@@ -729,6 +768,12 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
           + '<div class="kv"><div class="l">Your link (website)</div><div class="v"><code>' + esc(location.origin + location.pathname + "?ref=" + (r.link.split("ref_")[1] || "")) + '</code>' + copyBtn(location.origin + location.pathname + "?ref=" + (r.link.split("ref_")[1] || "")) + '</div></div>'
           + '<div class="row"><span>👥 Invited</span><b>' + r.invited + '</b></div><div class="row"><span>🛒 Bought</span><b>' + r.purchased + '</b></div><div class="row"><span>💵 Earned</span><b>' + money(r.earnedMinor, r.currency) + '</b></div>'
           + (r.held && r.held.readyMinor > 0 ? '<button class="btn ok block" id="rc">Claim ' + money(r.held.readyMinor, r.held.currency) + '</button>' : "") + '</div>';
+      }
+      if (rs) {
+        var RS = { approved: ["✅ Approved reseller", "g"], pending: ["⏳ Application under review", "y"], rejected: ["❌ Not approved", "r"], none: ["Not a reseller yet", "y"] };
+        var rsv = RS[rs.status] || [rs.status, ""];
+        h += '<div class="panel"><h3>🏪 Reseller account</h3><div class="row"><span>Status</span><span class="pill ' + rsv[1] + '">' + rsv[0] + '</span></div>'
+          + (rs.status !== "approved" ? '<button class="btn ok block" id="rsApply" style="margin-top:8px">' + (rs.status === "pending" ? "View application" : "Apply to become a reseller") + '</button>' : "") + '</div>';
       }
       if (k) {
         h += '<div class="panel"><h3>🔑 Developer API</h3><p class="sub">Sell our catalogue from your own shop, panel or bot. Orders are paid from this wallet.</p>'
@@ -749,6 +794,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
           + '<p class="sub">Keep it private: anyone with it can order from your wallet.</p><button class="btn block" id="akOk">Done</button>');
         $("akOk").onclick = function(){ closeModal(); loadAccount(); };
       };
+      if ($("rsApply")) $("rsApply").onclick = function(){ resellerModal(); };
       if ($("akGen")) $("akGen").onclick = function(){
         var go2 = function(){ $("akGen").disabled = true; api("apikey/generate", {}).then(showKey).catch(function(e){ toast(e.message); $("akGen").disabled = false; }); };
         if (!k || !k.key) { go2(); return; }
@@ -768,6 +814,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
   }
 
   // ── boot ──
+  try { var iv = new URLSearchParams(location.search).get("invite"); if (iv) { localStorage.setItem("invite", iv.slice(0, 24)); history.replaceState(null, "", location.pathname); setTimeout(function(){ resellerModal(); }, 900); } } catch (e) {}
   $("cur").value = currency;
   api("config").then(function(c){
     cfg = c;

@@ -17,6 +17,7 @@ import { MiniAppModule } from "./modules/miniapp.module.js";
 import { WebShopModule } from "./modules/webshop.module.js";
 import { FeaturesModule } from "./modules/features.module.js";
 import { AdminConsoleModule } from "./modules/console.module.js";
+import { ResellersAdminModule } from "./modules/resellers-admin.module.js";
 import { InventoryModule } from "./modules/inventory.module.js";
 import { OrdersModule } from "./modules/orders.module.js";
 import { PlatformModule } from "./modules/platform.module.js";
@@ -43,6 +44,7 @@ import { WalletsModule } from "./modules/wallets.module.js";
     WebShopModule,
     FeaturesModule,
     AdminConsoleModule,
+    ResellersAdminModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

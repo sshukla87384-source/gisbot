@@ -49,6 +49,8 @@ import {
   revokeAllApiKeysForOwner,
   developerApiBase,
   enqueueTelegramMessage,
+  resellerAccess,
+  submitResellerApplication,
 } from "@gis/core";
 import { loadConfig } from "@gis/config";
 import { isCoreError } from "@gis/shared";
@@ -113,6 +115,17 @@ const buyBody = z.object({
 });
 const emailBody = z.object({ email: z.string().min(3).max(254) });
 const codeBody = z.object({ email: z.string().min(3).max(254), code: z.string().regex(/^\d{6}$/), ref: z.string().max(40).optional() });
+const applyBody = z.object({
+  name: z.string().min(2).max(80),
+  business: z.string().max(120).optional(),
+  channels: z.string().min(2).max(300),
+  links: z.string().max(600).optional(),
+  volume: z.string().max(40).optional(),
+  country: z.string().max(60).optional(),
+  contact: z.string().max(120).optional(),
+  invite: z.string().max(40).optional(),
+  agree: z.literal(true),
+});
 const contactBody = z.object({ name: z.string().max(80).optional(), email: z.string().email().max(120), message: z.string().min(3).max(2000) });
 const shopDomainEnv = (): string | null => {
   const d = (process.env.SHOP_DOMAIN ?? "").trim().replace(/^https?:\/\//i, "").replace(/[/?#].*$/, "").toLowerCase();
@@ -546,6 +559,7 @@ export class WebShopController {
   async buy(@Req() req: ApiRequest, @Body() body: unknown) {
     this.csrf(req);
     const user = await this.who(req);
+    await this.requireReseller(user.id);
     await limit(`buy:${user.id}`, 20, 60);
     const b = buyBody.safeParse(body);
     if (!b.success) throw new ApiError(400, "VALIDATION", "Bad request — please reload the page.");
@@ -576,6 +590,7 @@ export class WebShopController {
   async topup(@Req() req: ApiRequest, @Body() body: unknown) {
     this.csrf(req);
     const user = await this.who(req);
+    await this.requireReseller(user.id);
     await limit(`topup:${user.id}`, 10, 300);
     const b = topupBody.safeParse(body);
     if (!b.success) throw new ApiError(400, "VALIDATION", "Enter an amount and pick a network.");
@@ -589,6 +604,25 @@ export class WebShopController {
       if (isCoreError(e)) throw new ApiError(400, e.code, e.message);
       throw e;
     }
+  }
+
+  /** 🏪 Reseller status of the logged-in user. */
+  @Get("reseller")
+  async resellerStatus(@Req() req: ApiRequest) {
+    const user = await this.who(req);
+    return resellerAccess(user.id);
+  }
+
+  /** 🏪 Apply to become a reseller (an invite code from the owner approves at once). */
+  @Post("reseller/apply")
+  async resellerApply(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await limit(`rsapply:${user.id}`, 5, 3600);
+    const b = applyBody.safeParse(body);
+    if (!b.success) throw new ApiError(400, "VALIDATION", "Please fill in your name and where you sell, and accept the terms.");
+    const { agree: _a, ...data } = b.data;
+    return submitResellerApplication(user.id, data);
   }
 
   /** 🔑 The customer's developer API key (status only — the secret is never shown again). */
@@ -605,6 +639,7 @@ export class WebShopController {
   async apiKeyGenerate(@Req() req: ApiRequest) {
     this.csrf(req);
     const user = await this.who(req);
+    await this.requireReseller(user.id);
     await limit(`apikey:${user.id}`, 5, 3600);
     const created = await regenerateApiKeyForOwner(user.id, "web key");
     // Security notice in Telegram too, so a key made by someone else is noticed.
@@ -625,6 +660,7 @@ export class WebShopController {
   async upiStart(@Req() req: ApiRequest, @Body() body: unknown) {
     this.csrf(req);
     const user = await this.who(req);
+    await this.requireReseller(user.id);
     await limit(`upi:${user.id}`, 10, 600);
     const info = await upiWebInfo();
     if (!info.enabled) throw new ApiError(400, "UPI_OFF", "UPI is not available right now — please use crypto.");
@@ -753,6 +789,16 @@ export class WebShopController {
 
   private csrf(req: ApiRequest): void {
     if (req.headers["x-shop"] !== "1") throw new ApiError(403, "FORBIDDEN", "Missing shop header.");
+  }
+
+  /** Buying / topping up / API keys on the website need an approved reseller (see reseller-access.service). */
+  private async requireReseller(userId: string): Promise<void> {
+    const a = await resellerAccess(userId);
+    if (a.status === "approved") return;
+    const msg = a.status === "pending" ? "Your reseller application is being reviewed — you'll be notified as soon as it's approved."
+      : a.status === "rejected" ? "Your reseller application wasn't approved. Update your details and apply again, or contact support."
+      : "This store is for approved resellers. Apply in one minute — most applications are reviewed the same day.";
+    throw new ApiError(403, "RESELLER_REQUIRED", msg);
   }
 
   private async who(req: ApiRequest) {

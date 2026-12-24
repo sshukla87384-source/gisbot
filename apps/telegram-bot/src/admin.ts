@@ -25,6 +25,16 @@ import {
   setTranslateCreds,
   getTranslateProvider,
   testTranslation,
+  countPendingResellerApplications,
+  listResellerApplications,
+  reviewResellerApplication,
+  revokeResellerApproval,
+  createResellerInvite,
+  listResellerInvites,
+  revokeResellerInvite,
+  resellerInviteUrl,
+  getResellerGate,
+  setResellerGate,
   setProductWarrantyHours,
   setVariantValidityHours,
   listReplacementRequests,
@@ -2112,7 +2122,9 @@ async function suppliersView(ctx: Ctx): Promise<void> {
 }
 
 async function usersMenuView(ctx: Ctx): Promise<void> {
+  const pending = await countPendingResellerApplications().catch(() => 0);
   const kb = new InlineKeyboard()
+    .add(sbtn(`🏪 Reseller sign-ups${pending ? ` (${pending} waiting)` : ""}`, cb("adm", "rsapps"), pending ? "danger" : "success")).row()
     .add(sbtn("📋 View Users", cb("adm", "uview"), "primary")).row()
     .add(sbtn("💰 Wallets & BNPL", cb("adm", "ufund"), "success")).row()
     .add(sbtn("🏆 Loyalty Tiers", cb("adm", "loy"), "primary"), sbtn("🎁 Gifts", cb("adm", "gifts"), "primary")).row()
@@ -2120,6 +2132,42 @@ async function usersMenuView(ctx: Ctx): Promise<void> {
     .add(sbtn("🔎 Customer Lookup", cb("adm", "ulook"), "primary")).row()
     .text("◀️ Back", cb("adm", "home"));
   await show(ctx, "👥 <b>Users Management</b>\n<i>View, look up, credit/debit or ban customers</i>", kb, true);
+}
+
+/** 🏪 Website reseller sign-ups: pending applications, invite links, and the rules. */
+async function resellerAppsView(ctx: Ctx, which: "PENDING" | "APPROVED" | "REJECTED" = "PENDING"): Promise<void> {
+  const [apps, gate, invites] = await Promise.all([listResellerApplications(which, 8), getResellerGate(), listResellerInvites(5)]);
+  const kb = new InlineKeyboard();
+  for (const a of apps) {
+    if (which === "PENDING") kb.add(sbtn(`✅ ${a.name.slice(0, 22)}`, cb("adm", "rsok", a.id), "success"), sbtn("❌", cb("adm", "rsno", a.id), "danger")).row();
+    else if (which === "APPROVED") kb.text(`🚫 Withdraw: ${a.name.slice(0, 26)}`, cb("adm", "rswd", a.id)).row();
+  }
+  kb.text(`${which === "PENDING" ? "• " : ""}⏳ Pending`, cb("adm", "rsapps", "P")).text(`${which === "APPROVED" ? "• " : ""}✅ Approved`, cb("adm", "rsapps", "A")).text(`${which === "REJECTED" ? "• " : ""}❌ Rejected`, cb("adm", "rsapps", "R")).row();
+  kb.add(sbtn("🔗 New invite link (1 use)", cb("adm", "rsinv", "1"), "primary"), sbtn("🔗 10 uses · 30 days", cb("adm", "rsinv", "10"), "primary")).row();
+  for (const i of invites) kb.text(`🗑 ${i.code} (${i.uses}/${i.maxUses})`, cb("adm", "rsinvx", i.id)).row();
+  kb.text(gate.required ? "🔒 Approval needed: ON" : "🔓 Approval needed: OFF", cb("adm", "rsgate", "r")).text(gate.grandfather ? "👥 Past buyers auto-OK: ON" : "👥 Past buyers auto-OK: OFF", cb("adm", "rsgate", "g")).row();
+  kb.text("◀️ Back", cb("adm", "m_users"));
+  const L: string[] = [
+    "🏪 <b>Reseller sign-ups</b> (website)",
+    "",
+    gate.required
+      ? "On the reseller website, buying, top-ups and API keys need an <b>approved</b> reseller. People apply with a short form; approve or reject here (or in the web admin panel)."
+      : "⚠️ Approval is <b>OFF</b> — anyone who logs in can buy on the website.",
+    gate.grandfather ? "Customers who already ordered are approved automatically." : "Everyone must apply, including past customers.",
+    "",
+    `<b>${which === "PENDING" ? "Waiting" : which === "APPROVED" ? "Approved" : "Rejected"}:</b> ${apps.length ? "" : "none"}`,
+  ];
+  for (const a of apps) {
+    L.push(`• <b>${escapeHtml(a.name)}</b>${a.business ? ` — ${escapeHtml(a.business)}` : ""}\n  🛒 ${escapeHtml(a.channels)}${a.links ? `\n  🌐 ${escapeHtml(a.links.slice(0, 120))}` : ""}${a.volume ? `\n  📈 ${escapeHtml(a.volume)}` : ""}${a.country ? ` · 🌍 ${escapeHtml(a.country)}` : ""}${a.contact ? `\n  📞 ${escapeHtml(a.contact)}` : ""}${a.inviteCode ? `\n  🎟 invite ${escapeHtml(a.inviteCode)}` : ""}${a.note ? `\n  📝 ${escapeHtml(a.note)}` : ""}`);
+  }
+  if (invites.length) {
+    L.push("", "🔗 <b>Invite links</b> (approve instantly):");
+    for (const i of invites) {
+      const url = resellerInviteUrl(i.code);
+      L.push(`• <code>${escapeHtml(url ?? i.code)}</code> — ${i.uses}/${i.maxUses} used${i.expiresAt ? `, until ${i.expiresAt.toISOString().slice(0, 10)}` : ""}`);
+    }
+  }
+  await show(ctx, L.join("\n"), kb, true);
 }
 
 async function usersListView(ctx: Ctx): Promise<void> {
@@ -3168,6 +3216,45 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
       return;
     }
     case "m_users": return usersMenuView(ctx);
+    case "rsapps": return resellerAppsView(ctx, id === "A" ? "APPROVED" : id === "R" ? "REJECTED" : "PENDING");
+    case "rsok": case "rsno": {
+      const who = `tg:${ctx.from?.id ?? "?"}`;
+      if (action === "rsno") {
+        // Ask for a short reason (the applicant sees it); "-" = no reason.
+        ctx.session.awaiting = "admin_rs_reject";
+        ctx.session.rsRejectId = id;
+        await askStep(ctx, "❌ Reject this application — send a short reason the applicant will see (or <code>-</code> for none):");
+        return;
+      }
+      const r = await reviewResellerApplication(id ?? "", true, who);
+      flash(ctx, r.ok ? `✅ Approved ${r.name ?? ""} — they've been notified.` : `Already ${(r.status ?? "handled").toLowerCase()}.`);
+      return resellerAppsView(ctx);
+    }
+    case "rswd": {
+      const ok = await revokeResellerApproval(id ?? "", `tg:${ctx.from?.id ?? "?"}`);
+      flash(ctx, ok ? "🚫 Access withdrawn." : "Nothing to change.");
+      return resellerAppsView(ctx, "APPROVED");
+    }
+    case "rsinv": {
+      const many = id === "10";
+      const inv = await createResellerInvite({ maxUses: many ? 10 : 1, days: many ? 30 : 14, label: many ? "10 uses" : "1 use", createdById: `tg:${ctx.from?.id ?? "?"}` });
+      const url = resellerInviteUrl(inv.code);
+      await ctx.reply(`🔗 <b>Invite link</b> (${many ? "10 uses · 30 days" : "1 use · 14 days"})\n\n<code>${escapeHtml(url ?? inv.code)}</code>\n\nWhoever signs up with it is approved instantly. Share it only with resellers you trust.`, {
+        parse_mode: "HTML",
+        ...(url ? { reply_markup: new InlineKeyboard().copyText("📋 Copy link", url) } : {}),
+      });
+      return resellerAppsView(ctx);
+    }
+    case "rsinvx": {
+      await revokeResellerInvite(id ?? "");
+      flash(ctx, "🗑 Invite link disabled.");
+      return resellerAppsView(ctx);
+    }
+    case "rsgate": {
+      const g = await getResellerGate();
+      await setResellerGate(id === "r" ? { required: !g.required } : { grandfather: !g.grandfather });
+      return resellerAppsView(ctx);
+    }
     case "uview": return usersListView(ctx);
     case "uinfo": return userDetailView(ctx, id);
     case "uord": {
@@ -6878,6 +6965,15 @@ export async function handleAdminText(ctx: Ctx, awaiting: NonNullable<Ctx["sessi
     return true;
   }
 
+  if (awaiting === "admin_rs_reject") {
+    const appId = ctx.session.rsRejectId;
+    ctx.session.rsRejectId = undefined;
+    const note = text.trim() === "-" ? null : text.trim().slice(0, 300);
+    const r = appId ? await reviewResellerApplication(appId, false, `tg:${ctx.from?.id ?? "?"}`, note) : { ok: false };
+    await ctx.reply(r.ok ? "❌ Rejected — the applicant has been told." : "That application was already handled.");
+    await resellerAppsView(ctx);
+    return true;
+  }
   if (awaiting === "admin_tr_key") {
     const provider = ctx.session.trProvider ?? "libre";
     ctx.session.trProvider = undefined;

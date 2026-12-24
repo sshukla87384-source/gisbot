@@ -41,7 +41,7 @@ export interface SessionData {
     | "admin_feed_emoji"
     | "admin_mail_gmail"
     | "admin_mail_smtp"
-    | "admin_mail_resend" | "admin_mail_direct"
+    | "admin_mail_resend" | "admin_mail_direct" | "admin_rs_reject"
     | "admin_mail_test"
     | "admin_google_keys"
     | "admin_p_webimg"
@@ -353,6 +353,8 @@ export interface SessionData {
   /** The website the quick bar was sent with — a change re-sends the bar. */
   quickBarSite?: string;
   /** The message that carries the quick bar, and when it was last sent. */
+  /** Reseller application being rejected (waiting for the reason). */
+  rsRejectId?: string;
   quickBarMsgId?: number;
   quickBarAt?: number;
 }
