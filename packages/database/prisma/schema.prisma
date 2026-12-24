@@ -510,6 +510,8 @@ model Product {
   categoryId      String
   category        Category        @relation(fields: [categoryId], references: [id])
   resellerId      String? // null = platform-owned
+  /// When set (e.g. "Email to activate on"), the customer is asked for this after paying; the item is then completed by hand.
+  customerInputLabel String?
   reseller        ResellerProfile? @relation("ResellerProducts", fields: [resellerId], references: [id])
   approvedById    String?
   approvedBy      User?           @relation("ProductApprover", fields: [approvedById], references: [id])
@@ -856,6 +858,9 @@ model OrderItem {
   replacedAt      DateTime?
   /// The unit that superseded this one (lives on the replacement order).
   replacedByItemId String?  @unique
+  /// What the customer sent for Product.customerInputLabel (e.g. their email), and when.
+  customerInput   String?
+  customerInputAt DateTime?
   replacedBy      OrderItem? @relation("UnitReplacement", fields: [replacedByItemId], references: [id])
   /// The faulty unit this one replaces. Exactly one of these two is ever set.
   replaces        OrderItem? @relation("UnitReplacement")

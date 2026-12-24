@@ -720,14 +720,27 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
   function loadOrders(page){
     var el = $("p-orders"); if (!me) { gate(el, "Your orders"); return; }
     el.innerHTML = '<div class="sec-t"><h2>📦 My orders</h2></div><div class="sk" style="height:200px"></div>';
-    api("orders?page=" + page).then(function(r){
-      var h = '<div class="sec-t"><h2>📦 My orders</h2><span class="sub">Page ' + r.page + ' / ' + r.pages + '</span></div><div class="panel">';
+    Promise.all([api("orders?page=" + page), page === 1 ? api("inputs").catch(function(){ return []; }) : Promise.resolve([])]).then(function(res){
+      var r = res[0], inp = res[1] || [];
+      var h = '<div class="sec-t"><h2>📦 My orders</h2><span class="sub">Page ' + r.page + ' / ' + r.pages + '</span></div>';
+      if (inp.length) {
+        h += '<div class="panel" style="border-color:rgba(250,204,21,.45)"><h3>📧 Action needed</h3><p class="sub">We need a detail from you to set these up:</p>'
+          + inp.map(function(x){ return '<div style="margin:12px 0"><b>' + esc(x.productName) + '</b> <span class="sub">· ' + esc(x.orderNumber) + '</span><label class="sub" style="display:block;margin-top:6px">' + esc(x.label) + '</label><div style="display:flex;gap:8px"><input class="field" style="margin:0" data-inp="' + esc(x.id) + '" placeholder="' + esc(x.label) + '"><button class="btn" data-inpgo="' + esc(x.id) + '">Send</button></div></div>'; }).join("")
+          + '</div>';
+      }
+      h += '<div class="panel">';
       if (!r.items.length) h += '<div class="empty">No orders yet. <a data-go="shop">Start shopping →</a></div>';
       h += r.items.map(function(o){ var s = ST[o.status] || [o.status, ""]; return '<div class="row" style="cursor:pointer" data-o="' + esc(o.id) + '"><div><b>' + esc(o.orderNumber) + '</b><div class="sub">' + new Date(o.createdAt).toLocaleString() + '</div></div><div style="text-align:right"><b>' + money(o.totalMinor, o.currency) + '</b><div><span class="pill ' + s[1] + '">' + s[0] + '</span></div></div></div>'; }).join("") + '</div>';
       if (r.pages > 1) h += '<div style="display:flex;gap:8px;justify-content:center">' + (r.page > 1 ? '<button class="btn ghost sm" id="op">◀️ Prev</button>' : "") + (r.page < r.pages ? '<button class="btn ghost sm" id="on">Next ▶️</button>' : "") + '</div>';
       el.innerHTML = h;
       if ($("op")) $("op").onclick = function(){ loadOrders(r.page - 1); }; if ($("on")) $("on").onclick = function(){ loadOrders(r.page + 1); };
       Array.prototype.forEach.call(el.querySelectorAll("[data-o]"), function(x){ x.onclick = function(){ openOrder(x.getAttribute("data-o")); }; });
+      Array.prototype.forEach.call(el.querySelectorAll("[data-inpgo]"), function(b){ b.onclick = function(){
+        var id = b.getAttribute("data-inpgo"), f = el.querySelector('[data-inp="' + id + '"]'), v = (f && f.value || "").trim();
+        if (!v) { toast("Please fill it in"); return; }
+        b.disabled = true;
+        api("inputs", { itemId: id, value: v }).then(function(){ toast("✅ Got it — we'll set it up and let you know"); loadOrders(1); }).catch(function(e){ toast(e.message); b.disabled = false; });
+      }; });
     }).catch(function(e){ el.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
   function openOrder(id){

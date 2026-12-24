@@ -65,6 +65,8 @@ export interface VariantView {
 
 export interface ProductView {
   id: string;
+  /** 📧 Asked from the customer after paying (e.g. "Email to activate on"); null = nothing. */
+  customerInputLabel?: string | null;
   name: string;
   nameHtml: string | null;
   description: string | null;
@@ -557,6 +559,7 @@ async function getProductViewUncached(productId: string, currency: Currency, use
   };
   return {
     id: p.id,
+    customerInputLabel: (p as unknown as { customerInputLabel?: string | null }).customerInputLabel ?? null,
     name: trName || p.name,
     nameHtml: p.nameHtml,
     description: locale === "en" ? p.description : (trDesc || p.description),

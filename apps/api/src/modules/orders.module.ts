@@ -1,12 +1,12 @@
 import { loadConfig } from "@gis/config";
-import { confirmManualPayment, copyButtonsFor, DELIVERY_FOLLOWUP, enqueueTelegramMessage } from "@gis/core";
+import { confirmManualPayment, copyButtonsFor, DELIVERY_FOLLOWUP, enqueueTelegramMessage, markCustomerInputDone } from "@gis/core";
 import { prisma } from "@gis/database";
 import { decryptSecret, encryptSecret } from "@gis/shared";
 import { Body, Controller, Get, Module, Param, Post, Query, Req } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { writeAudit } from "../common/audit.js";
-import { notFound, conflict } from "../common/errors.js";
+import { ApiError, notFound, conflict } from "../common/errors.js";
 import { filterValue, paginated, parseList } from "../common/pagination.js";
 import { RequirePermission } from "../common/permissions.decorator.js";
 import { escapeHtml, type ApiRequest } from "../common/types.js";
@@ -91,9 +91,19 @@ export class OrdersController {
       take: 200,
       include: {
         user: { select: { telegramHandle: true, firstName: true } },
-        items: { where: { fulfilledAt: null, refundedAt: null }, include: { variant: { include: { product: { select: { name: true, type: true } } } } } },
+        items: { where: { fulfilledAt: null, refundedAt: null }, include: { variant: { include: { product: { select: { name: true, type: true, customerInputLabel: true } } } } } },
       },
     });
+  }
+
+  /** 📧 Item that needed the customer's email/ID: mark it done (customer is told "Done — activated on …"). */
+  @RequirePermission("orders.fulfill")
+  @Post("items/:itemId/input-done")
+  async inputDone(@Param("itemId") itemId: string, @Req() req: ApiRequest) {
+    const r = await markCustomerInputDone(itemId);
+    if (!r.ok) throw new ApiError(409, r.reason ?? "FAILED", r.reason === "ALREADY_DELIVERED" ? "Already done." : `Couldn't complete (${r.reason ?? "?"}).`);
+    await writeAudit(req, "order.item.input_done", "OrderItem", itemId).catch(() => undefined);
+    return r;
   }
 
   @RequirePermission("orders.read")

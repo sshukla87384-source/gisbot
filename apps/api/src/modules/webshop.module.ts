@@ -51,6 +51,8 @@ import {
   enqueueTelegramMessage,
   resellerAccess,
   submitResellerApplication,
+  pendingInputsForUser,
+  submitCustomerInput,
 } from "@gis/core";
 import { loadConfig } from "@gis/config";
 import { isCoreError } from "@gis/shared";
@@ -604,6 +606,25 @@ export class WebShopController {
       if (isCoreError(e)) throw new ApiError(400, e.code, e.message);
       throw e;
     }
+  }
+
+  /** 📧 Paid items waiting for the customer's email / ID. */
+  @Get("inputs")
+  async inputs(@Req() req: ApiRequest) {
+    const user = await this.who(req);
+    return pendingInputsForUser(user.id);
+  }
+
+  @Post("inputs")
+  async sendInput(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await limit(`inp:${user.id}`, 20, 600);
+    const b = z.object({ itemId: z.string().min(5).max(40), value: z.string().min(1).max(200) }).safeParse(body);
+    if (!b.success) throw new ApiError(400, "VALIDATION", "Please fill it in.");
+    const r = await submitCustomerInput(user.id, b.data.itemId, b.data.value);
+    if (!r.ok) throw new ApiError(400, "BAD_INPUT", r.reason);
+    return r;
   }
 
   /** 🏪 Reseller status of the logged-in user. */

@@ -365,6 +365,7 @@ export async function productView(user: BotUser, productId: string): Promise<Vie
     (p.fulfillmentMode === "AUTOMATIC" || p.supplierBacked)
       ? "⚡ Delivery is automatic after payment confirmation."
       : "🕐 Delivered by our team after payment (~12 h).",
+    ...(p.customerInputLabel ? [`📧 After payment we'll ask for your <b>${escapeHtml(p.customerInputLabel)}</b> to set it up.`] : []),
     // Warranty shown exactly as the admin set it, with the day count.
     p.warranty
       ? (p.warrantyDays

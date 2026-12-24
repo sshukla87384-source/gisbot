@@ -561,7 +561,7 @@ export async function notifyManualOrder(orderId: string): Promise<void> {
 
   const order = await prisma.order.findUnique({
     where: { id: orderId },
-    include: { user: { select: { telegramHandle: true, firstName: true, telegramId: true } }, items: { include: { variant: { include: { product: { select: { supplierId: true } } } } } } },
+    include: { user: { select: { telegramHandle: true, firstName: true, telegramId: true } }, items: { include: { variant: { include: { product: { select: { supplierId: true, customerInputLabel: true } } } } } } },
   });
   if (!order) return;
   // Only alert for items that still need a HUMAN (manual, not fulfilled, not supplier-auto).
@@ -578,22 +578,27 @@ export async function notifyManualOrder(orderId: string): Promise<void> {
     `👤 Buyer: ${esc(buyer)}`,
     `🆔 ID: <code>${order.user.telegramId ?? "—"}</code>`,
     "",
-    ...pending.map((i) => `• ${esc(i.productNameSnap)}${i.variantNameSnap.trim().toLowerCase() === "standard" ? "" : ` · ${esc(i.variantNameSnap)}`}`),
+    ...pending.map((i) => `• ${esc(i.productNameSnap)}${i.variantNameSnap.trim().toLowerCase() === "standard" ? "" : ` · ${esc(i.variantNameSnap)}`}${i.variant.product.customerInputLabel ? (i.customerInput ? `\n   ${esc(i.variant.product.customerInputLabel)}: <code>${esc(i.customerInput)}</code>` : `\n   ⏳ waiting for the customer's ${esc(i.variant.product.customerInputLabel)} (asked automatically)`) : ""}`),
     "",
     "Tap Deliver to send the key/details now.",
   ];
+  // 📧 Items that need the customer's email etc.: ask them now.
+  try {
+    const { requestCustomerInputs } = await import("./customer-input.service.js");
+    await requestCustomerInputs(orderId);
+  } catch { /* best-effort */ }
   await enqueueAdminAlert(lines.join("\n"), [{ text: "📦 Deliver now", callbackData: cb("adm", "deliver", orderId), style: "primary" }]);
 }
 
-export interface PendingManualItem { id: string; productName: string; variantName: string; }
+export interface PendingManualItem { id: string; productName: string; variantName: string; /** 📧 What the product asks the customer for, and what they sent (null = not yet). */ inputLabel?: string | null; input?: string | null }
 
 /** List the still-unfulfilled manual items of an order (for the admin deliver view). */
 export async function listPendingManualItems(orderId: string): Promise<{ orderNumber: string; items: PendingManualItem[] }> {
-  const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
+  const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: { include: { variant: { select: { product: { select: { customerInputLabel: true } } } } } } } });
   if (!order) return { orderNumber: "?", items: [] };
   const items = order.items
     .filter((i) => i.fulfillmentMode === "MANUAL" && i.fulfilledAt === null && i.refundedAt === null)
-    .map((i) => ({ id: i.id, productName: i.productNameSnap, variantName: i.variantNameSnap }));
+    .map((i) => ({ id: i.id, productName: i.productNameSnap, variantName: i.variantNameSnap, inputLabel: i.variant.product.customerInputLabel, input: i.customerInput }));
   return { orderNumber: order.orderNumber, items };
 }
 

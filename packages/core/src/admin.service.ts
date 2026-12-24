@@ -363,11 +363,16 @@ export async function adjustUserWallet(
   };
 }
 
-export interface ProductBrief { id: string; reusable?: boolean; reusableStock?: number | null; manualStock?: number | null; name: string; nameHtml: string | null; status: string; iconEmoji: string | null; onSalePct: number | null; pinRank: number; fulfillmentMode: string; slug: string; type: string; allowPwChange: boolean; supplierId: string | null; warranty: boolean; warrantyDays: number | null; warrantyHours: number | null; bulkMinQty?: number | null; bulkPercentBp?: number | null }
+export interface ProductBrief { id: string; reusable?: boolean; reusableStock?: number | null; manualStock?: number | null; name: string; nameHtml: string | null; status: string; iconEmoji: string | null; onSalePct: number | null; pinRank: number; fulfillmentMode: string; slug: string; type: string; allowPwChange: boolean; supplierId: string | null; warranty: boolean; warrantyDays: number | null; warrantyHours: number | null; bulkMinQty?: number | null; bulkPercentBp?: number | null; customerInputLabel?: string | null }
 
 type PRow = { id: string; name: string; nameHtml: string | null; status: string; iconEmoji: string | null; salePercentBp: number | null; pinRank: number; fulfillmentMode: string; slug: string; type: string; allowPasswordChange: boolean; supplierId: string | null; warranty: boolean; warrantyDays: number | null; warrantyHours: number | null; bulkMinQty?: number | null; bulkPercentBp?: number | null };
 function toBrief(p: PRow): ProductBrief {
-  return { id: p.id, reusable: Boolean((p as unknown as { reusableSecretEnc?: string | null }).reusableSecretEnc), reusableStock: (p as unknown as { reusableStock?: number | null }).reusableStock ?? null, manualStock: (p as unknown as { manualStock?: number | null }).manualStock ?? null, name: p.name, nameHtml: p.nameHtml, status: p.status, iconEmoji: p.iconEmoji, onSalePct: p.salePercentBp, pinRank: p.pinRank, fulfillmentMode: p.fulfillmentMode, slug: p.slug, type: p.type, allowPwChange: p.allowPasswordChange, supplierId: p.supplierId, warranty: p.warranty, warrantyDays: p.warrantyDays, warrantyHours: p.warrantyHours, bulkMinQty: p.bulkMinQty ?? null, bulkPercentBp: p.bulkPercentBp ?? null };
+  return { id: p.id, reusable: Boolean((p as unknown as { reusableSecretEnc?: string | null }).reusableSecretEnc), reusableStock: (p as unknown as { reusableStock?: number | null }).reusableStock ?? null, manualStock: (p as unknown as { manualStock?: number | null }).manualStock ?? null, name: p.name, nameHtml: p.nameHtml, status: p.status, iconEmoji: p.iconEmoji, onSalePct: p.salePercentBp, pinRank: p.pinRank, fulfillmentMode: p.fulfillmentMode, slug: p.slug, type: p.type, allowPwChange: p.allowPasswordChange, supplierId: p.supplierId, warranty: p.warranty, warrantyDays: p.warrantyDays, warrantyHours: p.warrantyHours, bulkMinQty: p.bulkMinQty ?? null, bulkPercentBp: p.bulkPercentBp ?? null, customerInputLabel: (p as unknown as { customerInputLabel?: string | null }).customerInputLabel ?? null };
+}
+
+/** 📧 What to ask the customer for after paying (null = nothing). */
+export async function setProductCustomerInputLabel(productId: string, label: string | null): Promise<void> {
+  await prisma.product.update({ where: { id: productId }, data: { customerInputLabel: label && label.trim() ? label.trim().slice(0, 60) : null } });
 }
 
 export async function getProductBriefById(id: string): Promise<ProductBrief | null> {

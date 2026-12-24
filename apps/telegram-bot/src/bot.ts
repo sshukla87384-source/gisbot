@@ -113,6 +113,8 @@ import {
   repairAccountPair,
   revealOrderDeliveries,
   developerApiBase,
+  pendingInputsForUser,
+  submitCustomerInput,
   getStartEffect,
   effectId,
   MESSAGE_EFFECTS,
@@ -1895,6 +1897,19 @@ export function createBot(): Bot<Ctx> {
     }
 
     
+    if (awaiting === "item_input") {
+      const itemId = ctx.session.inputItemId ?? "";
+      const r = await submitCustomerInput(ctx.user.id, itemId, ctx.message.text);
+      if (!r.ok) {
+        ctx.session.awaiting = "item_input";
+        return ctx.reply(`⚠️ ${escapeHtml(r.reason)}\n\nSend it again, or /menu to cancel.`, { parse_mode: "HTML" });
+      }
+      ctx.session.inputItemId = undefined;
+      return ctx.reply(`✅ <b>Got it!</b>\n${escapeHtml(r.productName)} → <code>${escapeHtml(r.value)}</code>\n\nWe're setting it up now and will message you here the moment it's done. 🙏`, {
+        parse_mode: "HTML",
+        reply_markup: new InlineKeyboard().text("📦 My orders", cb("ord", "list", 1)).text("🏠 Menu", "mnu:home"),
+      });
+    }
     if (awaiting === "search") {
       const q = ctx.message.text.trim().slice(0, 64);
       ctx.session.lastSearch = q;
@@ -3765,6 +3780,20 @@ export function createBot(): Bot<Ctx> {
           break;
         }
 
+        case "inp:ask": {
+          // 📧 The customer is about to send the email/ID a product needs.
+          const pend = await pendingInputsForUser(user.id).catch(() => []);
+          const it = pend.find((p) => p.id === args[0]);
+          if (!it) { await ctx.answerCallbackQuery({ text: "This order no longer needs anything — thanks!", show_alert: true }); break; }
+          ctx.session.awaiting = "item_input";
+          ctx.session.inputItemId = it.id;
+          await ctx.answerCallbackQuery();
+          await ctx.reply(`📧 Send your <b>${escapeHtml(it.label)}</b> for <b>${escapeHtml(it.productName)}</b>:`, {
+            parse_mode: "HTML",
+            reply_markup: { force_reply: true, input_field_placeholder: it.label.slice(0, 64) },
+          });
+          break;
+        }
         case "rsl:home":
           await ctx.answerCallbackQuery({
             text: "Reseller hub opens with the reseller phase.",

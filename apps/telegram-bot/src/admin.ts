@@ -35,6 +35,8 @@ import {
   resellerInviteUrl,
   getResellerGate,
   setResellerGate,
+  markCustomerInputDone,
+  setProductCustomerInputLabel,
   setProductWarrantyHours,
   setVariantValidityHours,
   listReplacementRequests,
@@ -999,6 +1001,7 @@ async function productView(ctx: Ctx, productId: string): Promise<void> {
   kb.row().text("✏️ Name", cb("adm", "pname", p.id)).text("✏️ Description", cb("adm", "pdesc", p.id)).row();
   kb.text("📋 How to use", cb("adm", "phow", p.id)).text("📜 Terms & Conditions", cb("adm", "pterms", p.id)).row();
   kb.text("🌐 Website buy link", cb("adm", "psite", p.id)).text("😀 Premium emoji", cb("adm", "picon", p.id)).row();
+  kb.text(p.customerInputLabel ? `📧 Asks customer: ${p.customerInputLabel.slice(0, 24)}` : "📧 Ask customer for email/ID…", cb("adm", "pinput", p.id)).row();
   kb.text("📄 Delivery instructions", cb("adm", "pguide", p.id)).row();
   kb.text("🖼 Set image", cb("adm", "pimg", p.id)).text("🔑 Add stock keys", cb("adm", "keys", p.id)).row();
   kb.text("🌐 Website images", cb("adm", "pwimg", p.id)).row();
@@ -1709,14 +1712,19 @@ const chLabel = (c: PriceChannel): string => c === "DIRECT" ? "🛒 Direct only"
 async function manualDeliverView(ctx: Ctx, orderId: string): Promise<void> {
   const { orderNumber, items } = await listPendingManualItems(orderId);
   const kb = new InlineKeyboard();
+  const inputLines: string[] = [];
   for (const it of items) {
     const vn = it.variantName.trim().toLowerCase() === "standard" ? "" : ` · ${it.variantName}`;
+    if (it.inputLabel) {
+      inputLines.push(`📧 <b>${escapeHtml(it.productName)}</b> — ${escapeHtml(it.inputLabel)}: ${it.input ? `<code>${escapeHtml(it.input)}</code>` : "<i>waiting for the customer</i>"}`);
+      if (it.input) kb.add(sbtn(`✅ Mark done — ${it.productName.slice(0, 30)}`, cb("adm", "inpdone", it.id), "success")).row();
+    }
     kb.text(`📤 Enter key — ${it.productName.slice(0, 32)}${vn}`, cb("adm", "dlv", it.id)).row();
     kb.text(`🤖 Auto-buy from supplier — ${it.productName.slice(0, 26)}`, cb("adm", "supbuy", it.id)).row();
   }
   kb.text("◀️ Back", cb("adm", "orders"));
   const text = items.length
-    ? `📦 <b>Manual delivery</b> — Order <b>${escapeHtml(orderNumber)}</b>\n\nTap an item to send its key/details to the customer.`
+    ? `📦 <b>Manual delivery</b> — Order <b>${escapeHtml(orderNumber)}</b>\n\n${inputLines.length ? `${inputLines.join("\n")}\n\n` : ""}Tap an item to send its key/details to the customer${inputLines.length ? ", or ✅ Mark done once you've activated it" : ""}.`
     : `✅ Order <b>${escapeHtml(orderNumber)}</b> — nothing left to deliver.`;
   await show(ctx, text, kb, true);
 }
@@ -5126,6 +5134,29 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
       return;
     }
     case "deliver": return manualDeliverView(ctx, id);
+    case "inpdone": {
+      const r = await markCustomerInputDone(id);
+      await ctx.answerCallbackQuery({ text: r.ok ? "✅ Done — customer notified" : r.reason === "ALREADY_DELIVERED" ? "Already done" : `Couldn't complete: ${r.reason ?? "?"}`, show_alert: !r.ok }).catch(() => undefined);
+      // The tapped card (alert or deliver screen) becomes a receipt, so nobody taps twice.
+      if (r.ok || r.reason === "ALREADY_DELIVERED") await ctx.editMessageReplyMarkup({ reply_markup: new InlineKeyboard().text("✅ Done", cb("mnu", "noop")).text("🏠 Panel", cb("adm", "home")) }).catch(() => undefined);
+      return;
+    }
+    case "pinput": {
+      ctx.session.admProductId = id;
+      ctx.session.awaiting = "admin_product_input";
+      const p = await getProductBriefById(id);
+      await askStep(ctx, [
+        "📧 <b>Ask the customer for something after they pay</b>",
+        "",
+        `Now: ${p?.customerInputLabel ? `<b>${escapeHtml(p.customerInputLabel)}</b>` : "<i>off</i>"}`,
+        "",
+        "Send what to ask for, e.g. <code>Email to activate on</code> (an email is checked to be valid) or <code>Instagram username</code>.",
+        "Send <code>-</code> to turn it off.",
+        "",
+        "<i>Such items are completed by you: you get their answer with a ✅ Mark done button.</i>",
+      ].join("\n"));
+      return;
+    }
     case "dlv":
       ctx.session.admManualItemId = id;
       ctx.session.awaiting = "admin_manual_key";
@@ -6965,6 +6996,18 @@ export async function handleAdminText(ctx: Ctx, awaiting: NonNullable<Ctx["sessi
     return true;
   }
 
+  if (awaiting === "admin_product_input") {
+    const pid = ctx.session.admProductId ?? "";
+    const raw = text.trim();
+    const label = raw === "-" ? null : raw.replace(/[<>]/g, "").slice(0, 60);
+    if (!pid) return true;
+    await setProductCustomerInputLabel(pid, label);
+    await ctx.reply(label
+      ? `✅ Customers will be asked for <b>${escapeHtml(label)}</b> after paying for this product. Make sure it's set to <b>manual delivery</b> — you complete it with ✅ Mark done.`
+      : "✅ Turned off — customers won't be asked for anything.", { parse_mode: "HTML" });
+    await productView(ctx, pid);
+    return true;
+  }
   if (awaiting === "admin_rs_reject") {
     const appId = ctx.session.rsRejectId;
     ctx.session.rsRejectId = undefined;
