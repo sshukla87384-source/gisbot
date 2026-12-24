@@ -819,7 +819,7 @@ footer{padding:40px 0 16px}
     var bnOk = bn && (bn.currency !== cy || bn.availableMinor >= total);
     var opts = [{ id: "wallet", ic: "👛", t: "Wallet", d: "Balance " + money(bal, me.walletCurrency) + (walletOk ? "" : " · " + money(total - bal, cy) + " short — top up & buy in one step"), tag: walletOk ? "Instant" : "" }];
     if (cfg.upi && cfg.upi.enabled) opts.push({ id: "upi", ic: "🇮🇳", t: "UPI", d: "GPay, PhonePe, Paytm — any UPI app" });
-    if (cfg.binance) opts.push({ id: "binance", ic: "🟡", t: "Binance Pay", d: "Pay in the Binance app — confirmed automatically", tag: "Auto" });
+    if (cfg.binance) opts.push({ id: "binance", ic: "🟡", t: "Binance Pay", d: "Pay in the Binance app — your unique amount is confirmed automatically", tag: "Auto" });
     if (cfg.networks.length) opts.push({ id: "crypto", ic: "🪙", t: "Crypto", d: "USDT and more — " + cfg.networks.length + " network" + (cfg.networks.length > 1 ? "s" : "") });
     if (bn) opts.push({ id: "bnpl", ic: "🕐", t: "Pay Later", d: "Available " + money(bn.availableMinor, bn.currency) + (bnOk ? " — get it now, pay later" : " — not enough for this order"), dis: !bnOk });
     var sel = walletOk ? "wallet" : (opts[1] ? opts[1].id : "wallet");
@@ -888,9 +888,9 @@ footer{padding:40px 0 16px}
         + '<div class="kv" style="text-align:left;margin-top:12px"><div class="l">Binance Pay ID</div><div class="v"><code>' + esc(r.uid) + '</code>' + copyBtn(r.uid) + '</div></div>'
         + (r.link ? '<a class="btn block" style="margin-top:10px;background:linear-gradient(135deg,#f0b90b,#f8d12f);color:#1e2026" href="' + esc(r.link) + '" target="_blank" rel="noopener">⚡ Pay in Binance app</a>' : '')
         + (r.qr ? '<img class="qr" src="' + esc(r.qr) + '" alt="Binance Pay QR"><div class="sub">On a computer? Scan this with the Binance app.</div>' : '')
-        + '<ol class="steps4"><li>' + (r.link ? 'Tap <b>Pay in Binance app</b> (or scan the QR) — we are already the recipient.' : 'Open Binance → <b>Pay</b> → <b>Send</b> → paste the <b>Pay ID</b> above.') + '</li><li>Enter <b>exactly ' + esc(r.amount) + ' ' + esc(r.asset) + '</b> — this amount is unique to your order.</li><li>Confirm in Binance. That&#39;s it — we detect it and deliver automatically.</li></ol>'
+        + '<ol class="steps4"><li>' + (r.link ? 'Tap <b>Pay in Binance app</b> (or scan the QR) — we are already the recipient.' : 'Open Binance → <b>Pay</b> → <b>Send</b> → paste the <b>Pay ID</b> above.') + '</li><li>Enter <b>exactly ' + esc(r.amount) + ' ' + esc(r.asset) + '</b> — this amount is unique to your order.</li><li>Confirm in Binance — we detect your unique amount and deliver automatically.</li></ol>'
+        + '<div style="text-align:left;margin-top:12px"><label class="sub">Paid but not confirmed after 2 minutes? Enter the Order ID from your Binance receipt</label><div style="display:flex;gap:8px;margin-top:6px"><input id="binTx" inputmode="numeric" placeholder="e.g. 3456789012345678" style="flex:1;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--tx);font:inherit"><button class="btn ok" id="binVf" style="padding:10px 16px">✅ Confirm</button></div></div>'
         + '<div class="waitln" id="binSt"><i></i> Waiting for your payment…</div><div class="sub" id="binTm"></div>'
-        + '<details style="text-align:left;margin-top:12px"><summary class="sub" style="cursor:pointer">Paid but still waiting? Paste your Binance Order ID</summary><div style="display:flex;gap:8px;margin-top:8px"><input id="binTx" placeholder="Order ID from the Binance receipt" style="flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;color:var(--tx);font:inherit"><button class="btn" id="binVf" style="padding:10px 14px">Check</button></div></details>'
         + '</div>';
       openModal("🟡 Pay with Binance", h);
       var exp = r.expiresAt ? Date.parse(r.expiresAt) : 0, done = false;
@@ -911,7 +911,7 @@ footer{padding:40px 0 16px}
       };
       clearInterval(closeModal._poll); closeModal._poll = setInterval(check, 6000); check();
       $("binVf").onclick = function(){
-        var t = ($("binTx").value || "").trim(); if (t.length < 6) { toast("Paste the Order ID from your Binance receipt"); return; }
+        var t = ($("binTx").value || "").replace(/[^A-Za-z0-9_-]/g, ""); if (t.length < 6) { toast("Paste the Order ID from your Binance receipt"); return; }
         $("binVf").disabled = true;
         api("checkout/binance/verify", { orderId: r.orderId, txnId: t }).then(function(x){
           $("binVf").disabled = false;
@@ -1007,6 +1007,7 @@ footer{padding:40px 0 16px}
   }
   function payCard(t){
     var h = '<p>Send <b>exactly</b> this amount on <b>' + esc(t.chain) + '</b>. It is credited automatically after ' + (t.confirmations || 1) + ' confirmation(s).</p>'
+      + (t.qr ? '<img src="' + esc(t.qr) + '" alt="Payment QR" style="width:200px;height:200px;border-radius:14px;background:#fff;padding:8px;margin:6px auto 4px;display:block"><div class="sub" style="text-align:center;margin-bottom:6px">Scan with your wallet app — this address is unique to this payment.</div>' : "")
       + '<div class="kv"><div class="l">Amount</div><div class="v"><code>' + esc(t.amount) + ' ' + esc(t.asset) + '</code>' + copyBtn(t.amount) + '</div></div>'
       + '<div class="kv"><div class="l">Address (yours only)</div><div class="v"><code>' + esc(t.address) + '</code>' + copyBtn(t.address) + '</div></div>'
       + (t.memo ? '<div class="kv"><div class="l">Memo / Tag — REQUIRED</div><div class="v"><code>' + esc(t.memo) + '</code>' + copyBtn(t.memo) + '</div></div>' : "")

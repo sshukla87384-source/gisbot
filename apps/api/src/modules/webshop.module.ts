@@ -177,12 +177,12 @@ async function binanceWebInfo(): Promise<{ enabled: boolean; link: string | null
   const redis = getRedis();
   const ck = `binqr:${createHash("sha256").update(link).digest("hex").slice(0, 16)}`;
   let qr = await redis.get(ck).catch(() => null);
-  if (!qr) { qr = await upiQr(link); if (qr) await redis.set(ck, qr, "EX", 86_400).catch(() => undefined); }
+  if (!qr) { qr = await qrImage(link); if (qr) await redis.set(ck, qr, "EX", 86_400).catch(() => undefined); }
   return { enabled: true, link, qr };
 }
 
 /** The QR picture comes from the bot (it has the QR library). Null when it can't. */
-async function upiQr(uri: string): Promise<string | null> {
+async function qrImage(uri: string): Promise<string | null> {
   try {
     const key = createHash("sha256").update(`qr|${loadConfig().BOT_TOKEN}`).digest("hex");
     const r = await fetch(`${(process.env.BOT_INTERNAL_URL ?? "http://bot:8081").replace(/\/+$/, "")}/internal/qr`, {
@@ -694,6 +694,8 @@ export class WebShopController {
       return {
         id: t.topupId, address: t.payAddress, amount: t.payAmount, asset: t.networkInfo.asset, chain: t.networkInfo.chain,
         memo: t.payinExtraId, expiresAt: t.expiresAt, owedMinor: t.owedMinor, currency: t.currency, confirmations: t.confirmations ?? null,
+        // A fresh address per payment → a unique QR per payment.
+        qr: await qrImage(t.payAddress),
       };
     } catch (e) {
       if (isCoreError(e)) throw new ApiError(400, e.code, e.message);
@@ -787,8 +789,8 @@ export class WebShopController {
     const upiId = (cfg.UPI_ID ?? "").trim();
     const payee = cfg.UPI_PAYEE_NAME || cfg.STORE_NAME;
     const rupees = (minor / 100).toFixed(2);
-    const uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`WALLET-${user.id.slice(-6)}`)}`;
-    const [rate, wallet, qr, pol] = await Promise.all([getInrPerUsdt(), getWallet(user.id).catch(() => null), upiQr(uri), getUpiAutoPolicy().catch(() => null)]);
+    const uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`WALLET-${user.id.slice(-6)}`)}&tr=${encodeURIComponent(`W${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString("hex").toUpperCase()}`)}`;
+    const [rate, wallet, qr, pol] = await Promise.all([getInrPerUsdt(), getWallet(user.id).catch(() => null), qrImage(uri), getUpiAutoPolicy().catch(() => null)]);
     await getRedis().set(`webupi:${user.id}`, JSON.stringify({ minor, at: Date.now() }), "EX", 3600);
     const inrWallet = wallet?.currency === "INR";
     return {

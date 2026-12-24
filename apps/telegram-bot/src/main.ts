@@ -96,7 +96,9 @@ async function main(): Promise<void> {
         req.on("end", () => {
           void (async () => {
             const text = String((JSON.parse(body) as { text?: string }).text ?? "");
-            if (!(/^upi:\/\/pay\?/.test(text) || /^https:\/\/([a-z0-9-]+\.)?binance\.(com|me)\//i.test(text)) || text.length > 1024) { res.writeHead(400); res.end(); return; }
+            // UPI pay links, Binance links, or a crypto address (letters/digits, optional "chain:" prefix).
+            const ok = /^upi:\/\/pay\?/.test(text) || /^https:\/\/([a-z0-9-]+\.)?binance\.(com|me)\//i.test(text) || /^([a-z]{2,12}:)?[A-Za-z0-9_-]{20,128}$/.test(text);
+            if (!ok || text.length > 1024) { res.writeHead(400); res.end(); return; }
             const png = await QRCode.toBuffer(text, { width: 512, margin: 2, color: { dark: "#000000", light: "#FFFFFF" } });
             res.writeHead(200, { "content-type": "application/json" });
             res.end(JSON.stringify({ png: `data:image/png;base64,${png.toString("base64")}` }));

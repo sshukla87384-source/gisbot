@@ -1417,7 +1417,7 @@ export function createBot(): Bot<Ctx> {
       const upiId = config.UPI_ID ?? "";
       const payee = config.UPI_PAYEE_NAME || config.STORE_NAME;
       const rupees = (minor / 100).toFixed(2);
-      const uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`WALLET-${ctx.user.id.slice(-6)}`)}`;
+      const uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`WALLET-${ctx.user.id.slice(-6)}`)}&tr=${encodeURIComponent(`W${Date.now().toString(36).toUpperCase()}${ctx.user.id.slice(-4).toUpperCase()}`)}`;
       const caption = [
         "🇮🇳 <b>Add ₹ to your wallet</b>",
         "",
@@ -2666,7 +2666,7 @@ export function createBot(): Bot<Ctx> {
           const payee = up.payeeName || config.STORE_NAME;
           const upiUri =
             `upi://pay?pa=${encodeURIComponent(up.upiId)}&pn=${encodeURIComponent(payee)}` +
-            `&am=${amountRupees}&cu=INR&tn=${encodeURIComponent(up.orderNumber)}`;
+            `&am=${amountRupees}&cu=INR&tn=${encodeURIComponent(up.orderNumber)}&tr=${encodeURIComponent(up.orderNumber)}`;
           const caption = [
             `🇮🇳 <b>Pay via UPI</b>`,
             `🧾 Order <b>${up.orderNumber}</b>`,
