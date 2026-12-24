@@ -178,6 +178,10 @@ import {
   webShopBaseUrl,
   loadMailSettings,
   saveMailSettings,
+  getStartEffect,
+  setStartEffect,
+  MESSAGE_EFFECTS,
+  effectId,
   directMailDnsRecords,
   serverPtr,
   sendMailNow,
@@ -635,6 +639,7 @@ async function showSubmenu(ctx: Ctx, route: string): Promise<boolean> {
     ] },
     m_content: { title: "🎨 <b>Content & Style</b>", subtitle: "Customise how the bot looks & reads", rows: [
       [["🎨 Custom Emoji", cb("adm", "emoji"), "primary"], ["🔤 Button Labels", cb("adm", "btns"), "primary"]],
+      [["🎆 Screen effects (confetti on /start)", cb("adm", "fxv"), "success"]],
       [["📋 Delivery Note", cb("adm", "delnote"), "primary"]],
       [["📋 How to use (all products)", cb("adm", "defhow"), "primary"], ["📜 Terms (all products)", cb("adm", "defterms"), "primary"]],
       [["📢 Channels & groups", cb("adm", "chans"), "success"], ["🌐 Website link", cb("adm", "site"), "primary"]],
@@ -1341,6 +1346,30 @@ async function webMailView(ctx: Ctx): Promise<void> {
     "<b>Server blocks mail ports?</b> 🌐 Resend sends over HTTPS.",
     url ? `\nGoogle: in Google Cloud → Credentials → OAuth client (Web), add this redirect URI:\n<code>${escapeHtml(url.replace(/\/shop$/, ""))}/api/v1/shop/auth/google/callback</code>` : "",
   ].filter(Boolean).join("\n"), kb, true);
+}
+
+/** 🎆 Telegram's full-screen message effects on /start and on delivery. */
+async function effectsView(ctx: Ctx): Promise<void> {
+  const fx = await getStartEffect();
+  const kb = new InlineKeyboard();
+  const keys = Object.keys(MESSAGE_EFFECTS) as Array<keyof typeof MESSAGE_EFFECTS>;
+  for (const k of keys) kb.text(`${fx.effect === k ? "✅ " : ""}${MESSAGE_EFFECTS[k].label}`, cb("adm", "fxset", "s", k));
+  kb.row().text(`${fx.effect === "off" ? "✅ " : ""}🚫 Off`, cb("adm", "fxset", "s", "off")).row();
+  kb.text(fx.every ? "🔁 Returning customers too: ON (max every 6 h)" : "🔁 Returning customers too: OFF (first visit only)", cb("adm", "fxset", "e", fx.every ? "0" : "1")).row();
+  for (const k of keys) kb.text(`${fx.onDelivery === k ? "✅ " : ""}${MESSAGE_EFFECTS[k].emoji}`, cb("adm", "fxset", "d", k));
+  kb.text(`${fx.onDelivery === "off" ? "✅ " : ""}🚫`, cb("adm", "fxset", "d", "off")).row();
+  kb.add(sbtn("👀 Preview on my chat", cb("adm", "fxtry"), "primary")).row();
+  kb.text("◀️ Back", cb("adm", "m_content"));
+  await show(ctx, [
+    "🎆 <b>Screen effects</b>",
+    "",
+    "Telegram plays a full-screen animation over the chat (confetti, fire, hearts…) when the message arrives — free for every customer, no Premium needed.",
+    "",
+    `<b>On /start:</b> ${fx.effect === "off" ? "🚫 off" : MESSAGE_EFFECTS[fx.effect].label} — ${fx.every ? "new and returning customers (a returning one sees it at most every 6 h; the big emoji removes itself after 8 s)" : "first visit only"}`,
+    `<b>On order delivery:</b> ${fx.onDelivery === "off" ? "🚫 off" : MESSAGE_EFFECTS[fx.onDelivery].label}`,
+    "",
+    "Row 1 = /start effect · last row = delivery effect.",
+  ].join("\n"), kb, true);
 }
 
 /** A friendly reason for a failed test email. */
@@ -5218,6 +5247,26 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
       ctx.session.awaiting = "admin_mail_smtp";
       await askStep(ctx, "🏢 <b>Your SMTP</b>\n\nSend five lines:\n<code>smtp.yourhost.com\n465\nlogin@yourshop.com\npassword\nno-reply@yourshop.com</code>\n\nHost, port (465 or 587), login, password, and the address customers see. Examples: Zoho <code>smtp.zoho.in</code> · Hostinger <code>smtp.hostinger.com</code> · Brevo <code>smtp-relay.brevo.com</code> (587). I delete your message right after reading it.");
       return;
+    case "fxv": return effectsView(ctx);
+    case "fxset": {
+      const [what, val] = args;
+      if (what === "s") await setStartEffect({ effect: val as never });
+      else if (what === "d") await setStartEffect({ onDelivery: val as never });
+      else if (what === "e") await setStartEffect({ every: val === "1" });
+      flash(ctx, "✅ Saved");
+      return effectsView(ctx);
+    }
+    case "fxtry": {
+      const fx = await getStartEffect();
+      const k = fx.effect !== "off" ? fx.effect : fx.onDelivery !== "off" ? fx.onDelivery : "party";
+      await ctx.answerCallbackQuery().catch(() => undefined);
+      const m = await ctx.reply(MESSAGE_EFFECTS[k].emoji, { message_effect_id: effectId(k) }).catch((e: unknown) => {
+        flash(ctx, `Telegram refused the effect: ${String((e as { description?: string })?.description ?? e).slice(0, 80)}`);
+        return undefined;
+      });
+      if (m && ctx.chat) { const chatId = ctx.chat.id; const t = setTimeout(() => { void ctx.api.deleteMessage(chatId, m.message_id).catch(() => undefined); }, 8_000); t.unref?.(); }
+      return effectsView(ctx);
+    }
     case "wmdirect": {
       ctx.session.awaiting = "admin_mail_direct";
       const cur = await loadMailSettings(true);

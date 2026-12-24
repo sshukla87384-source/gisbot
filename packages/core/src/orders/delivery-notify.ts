@@ -14,6 +14,7 @@ import {
 import { referralNudgeMessage, shouldSendReferralNudge } from "../users/user.service.js";
 import { deliveryInstructionsMessage } from "../admin.service.js";
 import { groupOrderLines } from "./order.service.js";
+import { effectId, getStartEffect } from "../effects.service.js";
 
 export interface DeliveredOrderNotice {
   telegramId: bigint | string;
@@ -71,6 +72,8 @@ export async function sendDeliveredOrderMessages(n: DeliveredOrderNotice): Promi
   const instr = n.deliveries.length > 0 ? await deliveryInstructionsMessage().catch(() => null) : null;
   const closing = instr && instr.length <= MAX_TEXT ? instr : "✅ <b>Delivered</b> — always saved in 📦 My Orders.";
   const followUp = { text: closing, buttons, clutter: true };
+  // 🎆 Full-screen effect on the delivery itself (Admin → 🎨 Content & Style → 🎆 Screen effects).
+  const fx = effectId((await getStartEffect().catch(() => null))?.onDelivery ?? "off");
   // Rare, but the customer must know: items still coming / out of stock.
   const notes: string[] = [];
   if (n.pendingManual > 0) notes.push(`⏳ <b>${n.pendingManual} item(s) being prepared</b> — they arrive here automatically.`);
@@ -88,7 +91,7 @@ export async function sendDeliveredOrderMessages(n: DeliveredOrderNotice): Promi
     await enqueueTelegramMessage(
       n.telegramId,
       buildDeliveryText(d.productName, d.variantName, d.payload, d.activationGuide, d.allowPwChange, { amountLabel: n.money, orderNumber: n.orderNumber }),
-      { buttons: copyButtonsFor(d.payload, { ...(d.orderItemId ? { orderItemId: d.orderItemId } : {}), orderId: n.orderId }), followUp },
+      { buttons: copyButtonsFor(d.payload, { ...(d.orderItemId ? { orderItemId: d.orderItemId } : {}), orderId: n.orderId }), followUp, ...(fx ? { effect: fx } : {}) },
     );
   } else if (n.deliveries.length > DELIVERY_FILE_THRESHOLD) {
     await enqueueTelegramDocument(
@@ -109,7 +112,7 @@ export async function sendDeliveredOrderMessages(n: DeliveredOrderNotice): Promi
     await enqueueTelegramMessage(
       n.telegramId,
       buildCombinedDeliveryText(n.deliveries, n.orderNumber, { amountLabel: n.money }),
-      { buttons: combinedDeliveryButtons(n.deliveries, n.orderId), followUp },
+      { buttons: combinedDeliveryButtons(n.deliveries, n.orderId), followUp, ...(fx ? { effect: fx } : {}) },
     );
   }
   if (notes.length > 0) await enqueueTelegramMessage(n.telegramId, notes.join("\n"), { clutter: true, delayMs: 1500 });

@@ -75,3 +75,20 @@ export function productWebsiteLink(own: string | null | undefined, slugOrId: str
   if (isWebShopUrl(site)) return webShopProductUrl(slugOrId) ?? site;
   return site;
 }
+
+/**
+ * The reseller (developer) API address shown to resellers — in the bot, the
+ * docs and the manifest. On the shop's own domain once SHOP_DOMAIN is set
+ * (nginx serves /api/v1/developer/ there too); the old api.<domain> address
+ * keeps working for resellers already set up.
+ */
+export function developerApiBase(): string {
+  const d = shopDomain();
+  if (d) return `https://${d}/api/v1/developer`;
+  return `${(loadConfig().PUBLIC_API_URL ?? "").replace(/\/+$/, "")}/api/v1/developer`;
+}
+
+/** True when there is a public address to show for the developer API. */
+export function developerApiHasUrl(): boolean {
+  return Boolean(shopDomain() || (loadConfig().PUBLIC_API_URL ?? "").trim());
+}

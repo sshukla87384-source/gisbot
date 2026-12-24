@@ -205,6 +205,13 @@ async function main(): Promise<void> {
             parse_mode: "HTML", reply_markup,
             link_preview_options: { url: job.data.linkPreview, prefer_large_media: true, show_above_text: true },
           });
+        } else if (job.data.effect) {
+          // 🎆 With the full-screen effect; if Telegram refuses the effect, the same message without it.
+          msg = await telegram.sendMessage(job.data.telegramId, job.data.text, { parse_mode: "HTML", reply_markup, message_effect_id: job.data.effect })
+            .catch((e: unknown) => {
+              if (/effect/i.test(String((e as { description?: string })?.description ?? e))) return telegram.sendMessage(job.data.telegramId, job.data.text, { parse_mode: "HTML", reply_markup });
+              throw e;
+            });
         } else {
           msg = await telegram.sendMessage(job.data.telegramId, job.data.text, { parse_mode: "HTML", reply_markup });
         }

@@ -61,6 +61,8 @@ import {
   toUsdt,
   type CartView,
   stripLeadingEmoji,
+  developerApiBase,
+  developerApiHasUrl,
 } from "@gis/core";
 import { prisma, type Currency } from "@gis/database";
 import { loadConfig } from "@gis/config";
@@ -1221,8 +1223,8 @@ export async function recentOrdersView(user: BotUser): Promise<View> {
 }
 
 export function apiDocsView(): View {
-  const base = `${(loadConfig().PUBLIC_API_URL ?? "").replace(/\/$/, "")}/api/v1/developer`;
-  const hasUrl = (loadConfig().PUBLIC_API_URL ?? "").length > 0;
+  const base = developerApiBase();
+  const hasUrl = developerApiHasUrl();
   const kb = new InlineKeyboard();
   if (hasUrl) kb.url("📖 Open full documentation", base).row();
   if (hasUrl) kb.url("🤖 Machine-readable docs (.txt)", `${base}/docs.txt`).row();

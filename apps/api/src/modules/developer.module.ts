@@ -1,4 +1,4 @@
-import { apiOrderDetail, formatApiDeliveryItem, formatApiDeliveryText, markApiDelivered, migrateLegacySellPrices, resellerSellPriceMap, addToCart, checkoutWithWallet, checkoutWithBnpl, getBnplStatus, clearCart, getLedger, resellerDay, getProductView, getRedis, getWallet, listCategories, listProducts, productRating, productRatings, revealOrderDeliveries, toUsdt, usdtRate, UNLIMITED_STOCK } from "@gis/core";
+import { developerApiBase, apiOrderDetail, formatApiDeliveryItem, formatApiDeliveryText, markApiDelivered, migrateLegacySellPrices, resellerSellPriceMap, addToCart, checkoutWithWallet, checkoutWithBnpl, getBnplStatus, clearCart, getLedger, resellerDay, getProductView, getRedis, getWallet, listCategories, listProducts, productRating, productRatings, revealOrderDeliveries, toUsdt, usdtRate, UNLIMITED_STOCK } from "@gis/core";
 import { loadConfig } from "@gis/config";
 import { randomUUID } from "node:crypto";
 import { prisma, type Currency } from "@gis/database";
@@ -577,7 +577,7 @@ export class DeveloperController {
 
 function docsPage(): string {
   const cfg = loadConfig();
-  const base = `${(cfg.PUBLIC_API_URL ?? "").replace(/\/$/, "")}/api/v1/developer`;
+  const base = developerApiBase();
   const store = cfg.STORE_NAME;
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -742,7 +742,7 @@ export class DeveloperDocsController {
   /** Machine-readable integration manifest — importers should use this. */
   @Get("manifest")
   manifest() {
-    const base = `${(loadConfig().PUBLIC_API_URL ?? "").replace(/\/$/, "")}/api/v1/developer`;
+    const base = developerApiBase();
     return {
       name: loadConfig().STORE_NAME,
       version: "1",
@@ -791,7 +791,7 @@ export class DeveloperDocsController {
   @SkipEnvelope()
   @Header("Content-Type", "text/plain; charset=utf-8")
   docsText(): string {
-    const base = `${(loadConfig().PUBLIC_API_URL ?? "").replace(/\/$/, "")}/api/v1/developer`;
+    const base = developerApiBase();
     return [
       `${loadConfig().STORE_NAME} — Developer API v1`,
       "",

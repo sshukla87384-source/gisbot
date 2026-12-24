@@ -112,6 +112,10 @@ import {
   splitCredential,
   repairAccountPair,
   revealOrderDeliveries,
+  developerApiBase,
+  getStartEffect,
+  effectId,
+  MESSAGE_EFFECTS,
   deliveredValue,
   enqueueTelegramMessage,
   enqueueTelegramDelete,
@@ -893,9 +897,19 @@ export function createBot(): Bot<Ctx> {
     // repeating one another, every single time. Now: first visit = one
     // welcome + the home card; every later /start = the home card alone,
     // replacing the previous one.
+    // 🎆 The full-screen effect (confetti / fire / hearts) — chosen in Admin → 🎨 Content & Style → 🎆 Screen effects.
+    const fx = await getStartEffect().catch(() => null);
+    const fxId = fx ? effectId(fx.effect) : undefined;
+    const withEffect = async (text: string) => {
+      if (fxId) {
+        const m = await ctx.reply(text, { message_effect_id: fxId }).catch(() => undefined);
+        if (m) return m;
+      }
+      return ctx.reply(text).catch(() => undefined); // effect refused → the plain big emoji still shows
+    };
     if (ctx.session.isNewUser) {
-      if (config.CELEBRATION_EMOJI) {
-        const em = await ctx.reply(config.CELEBRATION_EMOJI).catch(() => undefined);
+      if (config.CELEBRATION_EMOJI || fxId) {
+        const em = await withEffect(config.CELEBRATION_EMOJI || (fx && fx.effect !== "off" ? MESSAGE_EFFECTS[fx.effect].emoji : "🎉"));
         if (em && ctx.chat) await rememberChatClutter(ctx.chat.id, em.message_id);
       }
       const who = greetName(ctx.user);
@@ -915,6 +929,16 @@ export function createBot(): Bot<Ctx> {
       // Cleared on their first delivery, so it never sits above their keys.
       if (welcomeMsg && ctx.chat) await rememberChatClutter(ctx.chat.id, welcomeMsg.message_id);
       ctx.session.isNewUser = false;
+    } else if (fx && fxId && fx.effect !== "off" && fx.every && ctx.chat
+      && (await getRedis().set(`fx:start:${ctx.user.id}`, "1", "EX", 21_600, "NX").catch(() => null)) === "OK") {
+      // Returning customers get the effect too (at most every 6 h), and the big
+      // emoji that carries it removes itself so the chat stays clean.
+      const em = await withEffect(MESSAGE_EFFECTS[fx.effect].emoji);
+      if (em) {
+        const chatId = ctx.chat.id;
+        const t = setTimeout(() => { void ctx.api.deleteMessage(chatId, em.message_id).catch(() => undefined); }, 8_000);
+        t.unref?.();
+      }
     }
     return showHome(ctx);
   });
@@ -3199,7 +3223,7 @@ export function createBot(): Bot<Ctx> {
         case "api:regenok": {
           await ctx.answerCallbackQuery();
           const created = await regenerateApiKeyForOwner(user.id, "my key");
-          const base = (loadConfig().PUBLIC_API_URL ?? "").replace(/\/$/, "") + "/api/v1/developer";
+          const base = developerApiBase();
           await ctx.reply([
             "✅ <b>New API key</b> — copy it now, it won't be shown again:",
             "",
@@ -3218,7 +3242,7 @@ export function createBot(): Bot<Ctx> {
           // developer who taps Generate wants the key, not a form.
           await ctx.answerCallbackQuery();
           const created = await regenerateApiKeyForOwner(user.id, "api key");
-          const base = (loadConfig().PUBLIC_API_URL ?? "").replace(/\/$/, "") + "/api/v1/developer";
+          const base = developerApiBase();
           await ctx.reply([
             "✅ <b>Your API key</b> — copy it now, it won't be shown again:",
             "",

@@ -37,6 +37,8 @@ export interface OutboxButton {
 export interface OutboxJob {
   telegramId: string;
   text: string;
+  /** 🎆 Telegram message effect id (full-screen confetti etc.) — dropped silently if Telegram refuses it. */
+  effect?: string;
   /** Delete this message instead of sending anything (payment prompts, once the order is done). */
   deleteMessageId?: number;
   /**
@@ -86,6 +88,8 @@ export interface OutboxOptions {
   clutter?: boolean;
   /** Send later (ms). Used by the after-sale follow-up. */
   delayMs?: number;
+  /** 🎆 Message effect id (see effects.service). */
+  effect?: string;
 }
 export interface EmailJob {
   to: string;
@@ -151,6 +155,7 @@ export async function enqueueTelegramMessage(
     ...(opts.deleteAfterSec ? { deleteAfterSec: opts.deleteAfterSec } : {}),
     ...(opts.replaceTag ? { replaceTag: opts.replaceTag } : {}),
     ...(opts.clutter ? { clutter: true } : {}),
+    ...(opts.effect ? { effect: opts.effect } : {}),
   } satisfies OutboxJob, opts.delayMs && opts.delayMs > 0 ? { delay: Math.min(opts.delayMs, 7 * 24 * 3600_000) } : undefined);
 }
 
