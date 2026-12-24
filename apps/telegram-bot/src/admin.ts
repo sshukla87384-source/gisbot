@@ -1354,6 +1354,7 @@ async function channelsView(ctx: Ctx): Promise<void> {
   kb.add(sbtn(c.forceJoin ? "🔒 Must-join: ON — tap to turn off" : "🔓 Must-join: OFF — tap to turn on", cb("adm", "chfj"), c.forceJoin ? "success" : "danger")).row();
   for (const x of c.mustJoin) kb.text(`🗑 ${icon(x)} ${x.title.slice(0, 30)}`, cb("adm", "chrm", `m~${x.chatId}`)).row();
   kb.add(sbtn("➕ Add must-join channel / group", cb("adm", "chadd", "must"), "primary")).row();
+  if (c.mustJoin.length || c.orderFeed.length) kb.add(sbtn("🧪 Test the join check", cb("adm", "chtest"), "success")).row();
   for (const x of c.orderFeed) kb.text(`🗑 ${icon(x)} ${x.title.slice(0, 30)}`, cb("adm", "chrm", `f~${x.chatId}`)).row();
   kb.add(sbtn("➕ Add order-feed channel / group", cb("adm", "chadd", "feed"), "primary")).row();
   kb.text(c.feedShowPrice ? "💰 Feed shows price: ON" : "💰 Feed shows price: OFF", cb("adm", "chprice")).row();
@@ -1406,7 +1407,8 @@ async function resolveLinkedChat(ctx: Ctx, raw: string, kind: "mustJoin" | "orde
   return {
     ok: true,
     chat: { chatId: String(chat.id), title, link, type: chat.type },
-    ...(!link ? { warn: "No join link, so customers can't be asked to join it — give the bot \"Invite users\" rights, or send the id with an invite link." } : {}),
+    ...(!link ? { warn: "No join link, so customers can't be asked to join it — give the bot \"Invite users\" rights, or send the id with an invite link." }
+      : !isAdmin && kind === "mustJoin" ? { warn: "The bot is only a member here — make it an <b>admin</b> so it can always see who joined (groups with hidden members) and approve join requests." } : {}),
   };
 }
 
@@ -5158,6 +5160,39 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
       return channelsView(ctx);
     }
     case "chfeemo": return feedEmojiView(ctx);
+    case "chtest": {
+      // Each chat the gate uses: can the bot see who joined? (and why not)
+      const c = await getChannelsConfig();
+      const chats = [...c.mustJoin.map((x) => ({ x, kind: "🔒 must-join" })), ...c.orderFeed.map((x) => ({ x, kind: c.feedMustJoin ? "🔔 order feed (must-join)" : "🔔 order feed" }))];
+      const me = ctx.from?.id ?? 0;
+      const lines: string[] = ["🧪 <b>Join check — test</b>", ""];
+      for (const { x, kind } of chats) {
+        let role = "not in it";
+        let canInvite = false;
+        try {
+          const bm = await ctx.api.getChatMember(x.chatId, ctx.me.id);
+          role = bm.status;
+          canInvite = bm.status === "creator" || (bm as { can_invite_users?: boolean }).can_invite_users === true;
+        } catch (e) { role = `can't open it (${String((e as { description?: string })?.description ?? e).slice(0, 60)})`; }
+        let read = "";
+        try {
+          const m = await ctx.api.getChatMember(x.chatId, me);
+          read = `✅ can see members (you: ${m.status})`;
+        } catch (e) {
+          read = `❌ can't see members — ${String((e as { description?: string })?.description ?? e).slice(0, 80)}`;
+        }
+        const admin = role === "administrator" || role === "creator";
+        const verdict = admin && read.startsWith("✅") && x.link
+          ? "🟢 <b>Works</b>"
+          : !admin ? "🔴 <b>Make the bot an ADMIN here</b> (with “Add members / Invite users”)"
+          : !x.link ? "🟡 <b>No join link</b> — remove and add it again with an invite link"
+          : "🔴 <b>Can't check members</b>";
+        lines.push(`${x.type === "channel" ? "📢" : "👥"} <b>${escapeHtml(x.title)}</b> · ${kind}`, `   Bot: ${escapeHtml(role)}${admin ? (canInvite ? " · can approve join requests" : " · ⚠️ no “Invite users” right (join requests won't be approved)") : ""}`, `   ${escapeHtml(read)}`, `   ${verdict}`, "");
+      }
+      lines.push("<i>Joins and leaves are now seen live (the bot needs to be an admin). Private channels with “request to join” links are approved automatically.</i>");
+      await show(ctx, lines.join("\n"), new InlineKeyboard().text("🔄 Test again", cb("adm", "chtest")).row().text("◀️ Back", cb("adm", "chans")), true);
+      return;
+    }
     case "chfeedrate": {
       const c = await getChannelsConfig();
       const i = FEED_RATES.indexOf(c.feedRatePct as (typeof FEED_RATES)[number]);

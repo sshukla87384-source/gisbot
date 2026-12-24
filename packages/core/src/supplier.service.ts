@@ -1826,10 +1826,35 @@ async function syncSupplierProductsInner(supplierId: string): Promise<SyncResult
       // minute — rewriting it on every sync changed the price between a
       // customer's confirm screen and their tap ("price changed, review
       // again"). It now moves only when the rate shifted it by more than 1.5 %.
+      // Prices: the supplier's markup by default. A price the ADMIN set keeps
+      // its gap over the vendor's cost — vendor ₹10 → yours ₹50 (gap 40);
+      // vendor ₹100 → yours ₹140 — instead of staying frozen at ₹50 (a loss
+      // once the vendor went above it). The gap is learned from the price the
+      // admin set, at the cost of that moment.
+      const costUsd = p.priceMinor;
+      const costInr = Math.round(p.priceMinor * rate);
+      let wantUsd = priceMinor;
+      let wantInr = inrMinor;
+      const gapLearn: { priceGapUsdMinor?: number; priceGapInrMinor?: number } = {};
+      if (existing.priceLocked) {
+        const curU = priceOf("USD"), curI = priceOf("INR");
+        if (existing.priceGapUsdMinor === null || existing.priceGapInrMinor === null) {
+          // Just set (or locked before gaps existed): remember the gap, change nothing now.
+          gapLearn.priceGapUsdMinor = (curU ?? priceMinor) - costUsd;
+          gapLearn.priceGapInrMinor = (curI ?? inrMinor) - costInr;
+          wantUsd = curU ?? priceMinor;
+          wantInr = curI ?? inrMinor;
+        } else {
+          wantUsd = Math.max(1, costUsd + existing.priceGapUsdMinor);
+          wantInr = Math.max(1, costInr + existing.priceGapInrMinor);
+        }
+      }
       const curInr = priceOf("INR");
-      const inrClose = curInr !== undefined && curInr > 0 && Math.abs(curInr - inrMinor) / curInr <= 0.015;
-      const pricesSame = !v || existing.priceLocked || (priceOf("USD") === priceMinor && (priceOf("INR") === inrMinor || (inrClose && priceOf("USD") === priceMinor)));
-      const rowSame = existing.name === data.name && Object.keys(texts).length === 0
+      const inrClose = curInr !== undefined && curInr > 0 && Math.abs(curInr - wantInr) / curInr <= 0.015;
+      const pricesSame = !v || (priceOf("USD") === wantUsd && (priceOf("INR") === wantInr || inrClose));
+      Object.assign(data, { supplierCostMinor: costUsd }, gapLearn);
+      const rowSame = existing.name === data.name && Object.keys(texts).length === 0 && Object.keys(gapLearn).length === 0
+        && existing.supplierCostMinor === costUsd
         && existing.supplierStock === data.supplierStock && existing.status === data.status && existing.supplierStockDrivenPause === data.supplierStockDrivenPause;
       if (rowSame && pricesSame) { unchanged++; continue; } // nothing changed — no writes
       // The vendor added stock to something we sell: remember it so customers
@@ -1839,7 +1864,7 @@ async function syncSupplierProductsInner(supplierId: string): Promise<SyncResult
         restocked.push([existing.id, p.stock - prevStock]);
       }
       if (!rowSame) { await prisma.product.update({ where: { id: existing.id }, data }); Object.assign(existing, data); }
-      if (v && !pricesSame) for (const [currency, amt] of [["USD", priceMinor], ["INR", inrMinor]] as const) {
+      if (v && !pricesSame) for (const [currency, amt] of [["USD", wantUsd], ["INR", wantInr]] as const) {
         const row = await prisma.variantPrice.upsert({ where: { variantId_tierId_currency: { variantId: v.id, tierId: retail.id, currency } }, create: { variantId: v.id, tierId: retail.id, currency, amountMinor: amt }, update: { amountMinor: amt } });
         // Keep the preloaded copy current: two catalogue rows can map to one product.
         const i = v.prices.findIndex((x) => x.currency === currency);

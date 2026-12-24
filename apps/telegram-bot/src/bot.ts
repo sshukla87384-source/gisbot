@@ -352,6 +352,9 @@ export function createBot(): Bot<Ctx> {
 
   // ── Anti-spam: per-user token bucket (Bot UX doc §14) ──
   bot.use(async (ctx, next) => {
+    // Join / leave / join-request notices from a must-join chat are not user
+    // actions — never rate-limited (and never answered in that chat).
+    if (ctx.chatMember || ctx.chatJoinRequest || ctx.myChatMember) return next();
     const uid = ctx.from?.id;
     if (!uid) {
       // A channel post carries no `from`, so there is nothing to rate-limit on
@@ -421,6 +424,32 @@ export function createBot(): Bot<Ctx> {
     if (!ctx.chat || ctx.chat.type === "private") return;
     await removePostTargetByChat(String(ctx.chat.id));
     await ctx.reply("✅ Unregistered — no more product posts here.").catch(() => undefined);
+  });
+
+  // ── Must-join: membership changes, live ──
+  // Telegram tells the bot (admin of the channel / group) the moment someone
+  // joins or leaves; the gate below reads this first, so joining unlocks the
+  // bot at once and leaving locks it at once — no waiting on a cache.
+  const FJ_IN = new Set(["creator", "administrator", "member"]);
+  bot.on("chat_member", async (ctx) => {
+    const u = ctx.chatMember;
+    const chats = await activeMustJoin().catch(() => [] as LinkedChat[]);
+    if (!chats.some((c) => c.chatId === String(u.chat.id))) return;
+    const st = u.new_chat_member;
+    const inside = FJ_IN.has(st.status) || (st.status === "restricted" && (st as { is_member?: boolean }).is_member === true);
+    const key = `fj:${u.chat.id}:${st.user.id}`;
+    if (inside) await getRedis().set(key, "1", "EX", 3600).catch(() => undefined);
+    else await getRedis().del(key).catch(() => undefined);
+  });
+  // A private channel joined through a "request to join" link: the user stays
+  // "not a member" until approved — so they were told to join, joined, and
+  // were still locked out. Approve at once (the bot needs "Add members").
+  bot.on("chat_join_request", async (ctx) => {
+    const r = ctx.chatJoinRequest;
+    const chats = await activeMustJoin().catch(() => [] as LinkedChat[]);
+    if (!chats.some((c) => c.chatId === String(r.chat.id))) return;
+    const ok = await ctx.api.approveChatJoinRequest(r.chat.id, r.from.id).then(() => true).catch(() => false);
+    if (ok) await getRedis().set(`fj:${r.chat.id}:${r.from.id}`, "1", "EX", 3600).catch(() => undefined);
   });
 
   // ── Resolve DB user for private chats ──
@@ -712,6 +741,13 @@ export function createBot(): Bot<Ctx> {
         if (ok) { await redis.set(key, "1", "EX", 120).catch(() => undefined); continue; }
         missing.push(c);
       } catch (e) {
+        // "user not found" / "participant id invalid" is Telegram saying this
+        // person is NOT in the chat — that is a plain "not joined", not a
+        // setup error. It used to let them straight through.
+        if (/user not found|PARTICIPANT_ID_INVALID|USER_NOT_PARTICIPANT|member not found/i.test(String((e as { description?: string })?.description ?? e))) {
+          missing.push(c);
+          continue;
+        }
         // The bot cannot read members there (not an admin of the channel, or
         // removed from it). Never lock every customer out over a setup
         // problem — let them through and tell the admin.

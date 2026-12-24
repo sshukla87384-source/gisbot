@@ -538,7 +538,14 @@ model Product {
   supplierStock   Int? // last-known supplier stock (null = unknown/unlimited)
   buyButtonText   String? // custom Buy button label for this product
   buttonStyle     String? // button colour: success | primary | danger (list + buy)
-  priceLocked     Boolean @default(false) // admin set a custom price — sync won't overwrite it
+  priceLocked     Boolean @default(false) // admin set a custom price — sync keeps the admin's GAP over the vendor's cost
+  /// Vendor's latest cost (USD minor, before markup), from the supplier sync.
+  supplierCostMinor Int?
+  /// The admin's margin over that cost, kept when the vendor's price moves
+  /// (vendor 10 → yours 50 = gap 40; vendor 100 → yours 140). Learned from
+  /// the price the admin set; null = learn it on the next sync.
+  priceGapUsdMinor Int?
+  priceGapInrMinor Int?
   /// True when a PAUSED status came from the supplier being out of stock, rather
   /// than from the operator hiding it. Sync may unpause the former, never the latter.
   supplierStockDrivenPause Boolean @default(false)

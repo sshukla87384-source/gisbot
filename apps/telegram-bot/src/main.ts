@@ -69,7 +69,9 @@ async function main(): Promise<void> {
         // channel_post: /registergroup is documented as working from a channel,
         // and a channel never sends "message" — without this Telegram simply
         // never delivers the command.
-        allowed_updates: ["message", "channel_post", "callback_query", "pre_checkout_query"],
+        // chat_member / chat_join_request: the must-join gate sees joins and
+        // leaves the moment they happen (and approves join requests).
+        allowed_updates: ["message", "channel_post", "callback_query", "pre_checkout_query", "chat_member", "chat_join_request", "my_chat_member"],
       });
       // eslint-disable-next-line no-console
       console.log(`bot: webhook mode on :${config.PORT}`);
@@ -78,7 +80,7 @@ async function main(): Promise<void> {
     // eslint-disable-next-line no-console
     console.log("bot: long-polling mode (development)");
     await bot.start({
-      allowed_updates: ["message", "channel_post", "callback_query", "pre_checkout_query"],
+      allowed_updates: ["message", "channel_post", "callback_query", "pre_checkout_query", "chat_member", "chat_join_request", "my_chat_member"],
       onStart: (me) => { void rememberBotUsername(me.username); },
     });
   }

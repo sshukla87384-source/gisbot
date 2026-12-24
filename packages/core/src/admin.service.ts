@@ -1347,7 +1347,9 @@ export async function setProductPublicPrice(
       });
     }
   }
-  await prisma.product.update({ where: { id: productId }, data: { priceLocked: true } }); // keep this price through supplier re-syncs
+  // Keep this price through supplier re-syncs — as a GAP over the vendor's
+  // cost (learned on the next sync), so a vendor price rise moves it along.
+  await prisma.product.update({ where: { id: productId }, data: { priceLocked: true, priceGapUsdMinor: null, priceGapInrMinor: null } });
   await invalidate("cat:*");
 
   const newMinor = (announceCurrency === "USD" ? usd : inr) || null;

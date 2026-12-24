@@ -306,6 +306,14 @@ export class CatalogController {
         update: { amountMinor: p.amountMinor, compareAtMinor: p.compareAtMinor },
       });
     }
+    // A supplier product's RETAIL price set here becomes the admin's own: the
+    // sync then keeps its gap over the vendor's cost instead of overwriting it.
+    if (prices.some((p) => p.tierName === "RETAIL")) {
+      const v = await prisma.productVariant.findUnique({ where: { id: variantId }, select: { product: { select: { id: true, supplierId: true } } } });
+      if (v?.product.supplierId) {
+        await prisma.product.update({ where: { id: v.product.id }, data: { priceLocked: true, priceGapUsdMinor: null, priceGapInrMinor: null } });
+      }
+    }
     await invalidate("cat:*");
     const after = await prisma.variantPrice.findMany({ where: { variantId }, include: { tier: true } });
     // Price changes are money changes — they must leave a trail (Security doc §7).
