@@ -173,6 +173,8 @@ services:
 
   api:
     <<: *defaults
+    # Node runs as a non-root user on ports >1024: it needs no Linux capabilities.
+    cap_drop: [ALL]
     # Activates when the app ships: docker compose --profile full up -d
     profiles: ["full"]
     build:
@@ -219,6 +221,8 @@ services:
 
   bot:
     <<: *defaults
+    # Node runs as a non-root user on ports >1024: it needs no Linux capabilities.
+    cap_drop: [ALL]
     build:
       context: ../..
       dockerfile: infrastructure/docker/Dockerfile.node
@@ -248,6 +252,8 @@ services:
 
   worker:
     <<: *defaults
+    # Node runs as a non-root user on ports >1024: it needs no Linux capabilities.
+    cap_drop: [ALL]
     build:
       context: ../..
       dockerfile: infrastructure/docker/Dockerfile.node
@@ -271,6 +277,8 @@ services:
 
   admin:
     <<: *defaults
+    # Node runs as a non-root user on ports >1024: it needs no Linux capabilities.
+    cap_drop: [ALL]
     # Activates when the app ships: docker compose --profile full up -d
     profiles: ["full"]
     build:

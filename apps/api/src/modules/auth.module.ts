@@ -1,6 +1,6 @@
-import { randomBytes, createHash } from "node:crypto";
+import { randomBytes, randomInt, createHash, timingSafeEqual } from "node:crypto";
 import { loadConfig, requireJwtSecret } from "@gis/config";
-import { getRedis } from "@gis/core";
+import { enqueueAdminAlert, enqueueTelegramMessage, getAlwaysAdminId, getRedis } from "@gis/core";
 import { prisma } from "@gis/database";
 import { Body, Controller, Get, Module, Post, Req, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
@@ -13,7 +13,25 @@ import { validate } from "../common/zod-body.pipe.js";
 import type { ApiRequest, ApiResponse } from "../common/types.js";
 
 const REFRESH_COOKIE = "gis_refresh";
-const loginSchema = z.object({ email: z.string().email(), password: z.string().min(1) });
+const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(512) });
+const codeSchema = z.object({ ticket: z.string().regex(/^[a-f0-9]{48}$/), code: z.string().regex(/^\d{6}$/) });
+
+const escHtml = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/**
+ * 🔐 Second step for the web panel: after the right password, a 6-digit code
+ * goes to Telegram (the account's own Telegram if it has one, else the shop
+ * owner's). A stolen password alone can no longer open the panel — and the
+ * owner sees every login attempt. ADMIN_LOGIN_2FA=off on the server turns it off.
+ */
+async function loginCodeTarget(user: { telegramId: bigint | null }): Promise<{ chat: string; own: boolean } | null> {
+  if ((process.env.ADMIN_LOGIN_2FA ?? "").toLowerCase() === "off") return null;
+  if (user.telegramId) return { chat: String(user.telegramId), own: true };
+  const owner = await getAlwaysAdminId().catch(() => null);
+  if (owner) return { chat: owner, own: false };
+  const first = (loadConfig().BOT_ADMIN_IDS ?? "").split(",").map((x) => x.trim()).find((x) => /^\d+$/.test(x));
+  return first ? { chat: first, own: false } : null;
+}
 
 function sha256(s: string): string {
   return createHash("sha256").update(s).digest("hex");
@@ -66,17 +84,77 @@ export class AuthController {
     const attempts = await redis.incr(rlKey);
     if (attempts === 1) await redis.expire(rlKey, 60);
     if (attempts > 5) throw new ApiError(429, "RATE_LIMITED", "Too many attempts. Try again shortly.");
+    // Account-wide lock: 10 wrong passwords in an hour from ANY mix of IPs → 15 min lock.
+    const failKey = `rl:loginfail:${email.toLowerCase()}`;
+    if (await redis.exists(`lock:login:${email.toLowerCase()}`)) throw new ApiError(429, "LOCKED", "This account is locked for a while after too many wrong passwords.");
 
     const user = await prisma.user.findUnique({ where: { email } });
     const genericFail = () => new ApiError(401, "INVALID_CREDENTIALS", "Invalid email or password.");
-    if (!user?.passwordHash || user.status !== "ACTIVE") throw genericFail();
+    const failed = async (): Promise<never> => {
+      const n = await redis.incr(failKey);
+      if (n === 1) await redis.expire(failKey, 3600);
+      if (n >= 10) {
+        await redis.set(`lock:login:${email.toLowerCase()}`, "1", "EX", 900);
+        await redis.del(failKey);
+        await enqueueAdminAlert(`🚨 <b>Web panel: login locked</b>\n10 wrong passwords in an hour for <code>${escHtml(email)}</code> (last IP ${escHtml(String(req.ip ?? "?"))}). Locked 15 min.`).catch(() => undefined);
+      }
+      throw genericFail();
+    };
+    if (!user?.passwordHash || user.status !== "ACTIVE") return failed();
 
     const ok = await argonVerify(user.passwordHash, password).catch(() => false);
-    if (!ok) throw genericFail();
+    if (!ok) return failed();
+    await redis.del(failKey);
 
     const { roles, perms } = await permsFor(user.id);
     // Panel access requires a non-customer role.
     if (!roles.some((r) => r !== "CUSTOMER")) throw new ApiError(403, "FORBIDDEN", "This account cannot access the panel.");
+
+    const target = await loginCodeTarget(user);
+    if (target) {
+      const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+      const ticket = randomBytes(24).toString("hex");
+      await redis.set(`alogin:${ticket}`, JSON.stringify({ uid: user.id, h: sha256(`${ticket}|${code}`), n: 0 }), "EX", 300);
+      await enqueueTelegramMessage(target.chat,
+        `🔐 <b>Web panel login code</b>\n\nCode: <code>${code}</code>\nAccount: <code>${escHtml(email)}</code>\nIP: <code>${escHtml(String(req.ip ?? "?"))}</code>\n\nValid 5 minutes. If this wasn't you or your staff — don't share it, and change that password.`,
+      );
+      return { needCode: true, ticket, sentTo: target.own ? "your Telegram" : "the shop owner's Telegram" };
+    }
+    return this.finishLogin(user, roles, perms, req, res);
+  }
+
+  /** Step 2: the 6-digit code from Telegram. */
+  @Public()
+  @Post("login/code")
+  async loginCode(@Body() body: unknown, @Req() req: ApiRequest, @Res({ passthrough: true }) res: ApiResponse) {
+    const { ticket, code } = validate(codeSchema, body);
+    const redis = getRedis();
+    const rl = await redis.incr(`rl:logincode:${req.ip}`);
+    if (rl === 1) await redis.expire(`rl:logincode:${req.ip}`, 60);
+    if (rl > 10) throw new ApiError(429, "RATE_LIMITED", "Too many attempts. Try again shortly.");
+    const raw = await redis.get(`alogin:${ticket}`);
+    if (!raw) throw new ApiError(401, "CODE_EXPIRED", "That code expired — sign in again.");
+    const t = JSON.parse(raw) as { uid: string; h: string; n: number };
+    const a = Buffer.from(sha256(`${ticket}|${code}`));
+    const b = Buffer.from(t.h);
+    if (a.length !== b.length || !timingSafeEqual(a, b)) {
+      t.n += 1;
+      if (t.n >= 5) await redis.del(`alogin:${ticket}`);
+      else await redis.set(`alogin:${ticket}`, JSON.stringify(t), "KEEPTTL");
+      throw new ApiError(401, "BAD_CODE", t.n >= 5 ? "Wrong code too many times — sign in again." : "Wrong code.");
+    }
+    await redis.del(`alogin:${ticket}`);
+    const user = await prisma.user.findUnique({ where: { id: t.uid } });
+    if (!user || user.status !== "ACTIVE") throw new ApiError(401, "INVALID_CREDENTIALS", "Invalid email or password.");
+    const { roles, perms } = await permsFor(user.id);
+    if (!roles.some((r) => r !== "CUSTOMER")) throw new ApiError(403, "FORBIDDEN", "This account cannot access the panel.");
+    return this.finishLogin(user, roles, perms, req, res);
+  }
+
+  private async finishLogin(
+    user: { id: string; email: string | null; firstName: string | null },
+    roles: string[], perms: string[], req: ApiRequest, res: ApiResponse,
+  ) {
 
     const accessToken = await issueAccess(user.id, roles, perms);
     const refresh = randomBytes(32).toString("hex");

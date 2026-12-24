@@ -5,9 +5,9 @@ import { Body, Controller, Get, Module, Param, Patch, Post, Query, Req } from "@
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
 import { writeAudit } from "../common/audit.js";
-import { notFound } from "../common/errors.js";
+import { ApiError, notFound } from "../common/errors.js";
 import { filterValue, paginated, parseList } from "../common/pagination.js";
-import { addStock, announceRestock } from "@gis/core";
+import { addStock, announceRestock, enqueueAdminAlert, getRedis } from "@gis/core";
 import { RequirePermission } from "../common/permissions.decorator.js";
 import { validate } from "../common/zod-body.pipe.js";
 import type { ApiRequest } from "../common/types.js";
@@ -44,6 +44,26 @@ function mask(keyHash: string): string {
 }
 
 @ApiBearerAuth()
+/**
+ * 🛡 Stock can't be bulk-read from the panel: each admin may open at most 20
+ * keys/accounts an hour (and 60 a day). The 5th in an hour, and any block,
+ * pings the owner on Telegram — a stolen staff login can't quietly copy stock.
+ */
+async function revealGuard(req: ApiRequest): Promise<void> {
+  const redis = getRedis();
+  const uid = req.user?.id ?? "anon";
+  const h = await redis.incr(`rv:h:${uid}`);
+  if (h === 1) await redis.expire(`rv:h:${uid}`, 3600);
+  const d = await redis.incr(`rv:d:${uid}`);
+  if (d === 1) await redis.expire(`rv:d:${uid}`, 86_400);
+  const who = `user ${uid.slice(0, 12)} · IP ${String(req.ip ?? "?").replace(/[<>&]/g, "")}`;
+  if (h > 20 || d > 60) {
+    if (h === 21 || d === 61) await enqueueAdminAlert(`🚨 <b>Stock reveal blocked</b>\nAn admin hit the reveal limit (${who}). If that wasn't expected, remove their panel access.`).catch(() => undefined);
+    throw new ApiError(429, "REVEAL_LIMIT", "Reveal limit reached (20 per hour / 60 per day).");
+  }
+  if (h === 5) await enqueueAdminAlert(`👀 <b>Stock reveals</b>\n5 keys/accounts opened in the web panel this hour (${who}).`).catch(() => undefined);
+}
+
 @ApiTags("inventory")
 @Controller("inventory")
 export class InventoryController {
@@ -123,6 +143,7 @@ export class InventoryController {
   async reveal(@Param("id") id: string, @Req() req: ApiRequest) {
     const key = await prisma.licenseKey.findUnique({ where: { id } });
     if (!key) throw notFound("License key");
+    await revealGuard(req);
     await writeAudit(req, "inventory.reveal", "LicenseKey", id);
     return { id, key: decryptSecret(key.keyEncrypted, loadConfig().ENCRYPTION_MASTER_KEY) };
   }
@@ -208,6 +229,7 @@ export class InventoryController {
   async revealAccount(@Param("id") id: string, @Req() req: ApiRequest) {
     const a = await prisma.digitalAccount.findUnique({ where: { id } });
     if (!a) throw notFound("Account");
+    await revealGuard(req);
     const master = loadConfig().ENCRYPTION_MASTER_KEY;
     await writeAudit(req, "inventory.reveal", "DigitalAccount", id);
     return {

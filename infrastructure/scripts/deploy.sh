@@ -9,6 +9,8 @@ COMPOSE="docker compose --env-file .env -f infrastructure/docker/compose.prod.ym
 [ "$PROFILE" = "full" ] && COMPOSE="$COMPOSE --profile full"
 
 cd "$(dirname "$0")/../.."
+# .env holds the master key, DB password and bot token: owner-read only.
+chmod 600 .env 2>/dev/null || true
 
 [ -f .env ] || { echo "ERROR: .env missing (copy .env.example and fill it in)"; exit 1; }
 
