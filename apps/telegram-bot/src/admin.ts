@@ -5955,7 +5955,7 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
       return;
     case "railblink":
       ctx.session.awaiting = "admin_binance_link";
-      await askStep(ctx, "🔗 <b>Binance pay link</b>\nIn the Binance app: <b>Pay → Receive</b> → tap <b>Share</b> (QR code) and copy the link — it looks like <code>https://app.binance.com/qr/…</code> or <code>https://s.binance.com/…</code>.\n\nSend that link here. Customers then get a <b>⚡ Pay in Binance app</b> button and a QR that open Binance with you as the recipient — they only type the exact amount. Payments are still matched automatically by amount.");
+      await askStep(ctx, "🔗 <b>Binance pay link</b>\nIn the Binance app: <b>Pay → Receive</b> → tap <b>Share</b> (QR code) and copy the link — it looks like <code>https://app.binance.com/qr/…</code> or <code>https://s.binance.com/…</code>.\n\nSend that link here. Customers then get a <b>⚡ Pay in Binance app</b> button and a QR that open Binance with you as the recipient — they only type the exact amount. Website orders are matched automatically by their unique amount (e.g. 1.221 USDT); bot orders are confirmed with the Binance Order ID.");
       return;
     case "railblink0":
       await setPaymentRails({ binancePayLink: null });

@@ -2468,7 +2468,7 @@ export function createBot(): Bot<Ctx> {
               "",
               "📋 Tap the buttons below to copy the amount and the Pay ID — paste them straight into Binance.",
               "",
-              "⚠️ Send the <b>exact</b> amount. A different amount cannot be matched automatically.",
+              "⚠️ Send the <b>exact</b> amount, then paste your Binance <b>Order ID</b> here — that is how the payment is confirmed.",
               "",
               "✅ <b>After paying, just paste your Binance Order ID here</b> — we verify it and deliver instantly. No extra taps needed.",
               "",

@@ -142,7 +142,9 @@ export async function pollBinancePayments(): Promise<number> {
     // Held-for-review orders (holdOrderForReview pushes expiry out a day) are
     // NOT auto-matched: matching is by amount, and a day-long window would let
     // someone else's equal payment settle them. An admin approves those.
-    where: { status: "PENDING_PAYMENT", binanceAsset: "USDT", expiresAt: { gt: new Date(), lte: new Date(Date.now() + REVIEW_MARK_MS) } },
+    // Website orders only: they carry a unique 3-decimal amount. Telegram-bot
+    // orders are confirmed by the Binance Order ID the customer sends.
+    where: { status: "PENDING_PAYMENT", binanceAsset: "USDT", channel: "WEB", expiresAt: { gt: new Date(), lte: new Date(Date.now() + REVIEW_MARK_MS) } },
     orderBy: { createdAt: "asc" },
     select: { id: true, orderNumber: true, binanceAmount: true, createdAt: true },
     take: 500,
@@ -184,7 +186,8 @@ export async function pollBinancePayments(): Promise<number> {
       (o: PendingBinanceOrder) =>
         !settled.has(o.id) &&
         o.binanceAmount &&
-        Math.abs(parseFloat(o.binanceAmount) - amount) < 0.01 &&
+        // EXACT amount (3-decimal unique amounts): 1.221 never matches 1.22 or 1.222.
+        Math.abs(parseFloat(o.binanceAmount) - amount) < 0.0005 &&
         txnTime >= o.createdAt.getTime() - CLOCK_SKEW_MS,
     );
 
@@ -292,7 +295,7 @@ export async function verifyBinanceByTxnId(orderId: string, txnId: string, expec
   if (order.expiresAt && order.expiresAt.getTime() < Date.now()) return { ok: false, reason: "SESSION_EXPIRED" };
 
   const want = parseFloat(order.binanceAmount ?? "0");
-  if (!(want > 0) || Math.abs(parseFloat(txn.amount) - want) >= 0.01) return { ok: false, reason: "AMOUNT_MISMATCH" };
+  if (!(want > 0) || Math.abs(parseFloat(txn.amount) - want) >= 0.0005) return { ok: false, reason: "AMOUNT_MISMATCH" };
 
   // Claim on the CANONICAL transaction id. A payment is reachable by two
   // references — its transactionId and the Order ID shown to the customer — so

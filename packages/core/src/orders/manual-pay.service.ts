@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { loadConfig } from "@gis/config";
 import { orderUnitsFor, txTimeoutForUnits } from "./tx-budget.js";
 import { BINANCE_SESSION_MIN, UPI_SESSION_MIN } from "./binance-window.js";
@@ -281,21 +282,29 @@ export async function createUpiManualCheckout(userId: string, opts: { useWallet?
 }
 
 /**
- * Each live Binance order owes a DIFFERENT USDT amount, so a payment can be
- * matched to exactly one order (Binance Pay history carries no note/memo). If
- * another unpaid order already waits for this amount, add a cent until it is
- * unique — at most a few cents, and only when two orders collide.
+ * Each live Binance order owes a DIFFERENT, exact USDT amount, so a payment
+ * matches exactly one order (Binance Pay history carries no note/memo).
+ *
+ * The order value gets a random 3-decimal tail of +0.001 … +0.099 USDT:
+ * $1.20 → 1.221, $1.00 → 1.012, $5.30 → 5.347. The tail is random (not the
+ * next free number) so nobody can guess another customer's amount, and it is
+ * never one that an open order already waits for.
  */
 async function uniqueBinanceAmountTx(tx: TxM, usdt: string, excludeOrderId: string): Promise<string> {
   const live = await tx.order.findMany({
     where: { status: "PENDING_PAYMENT", binanceAmount: { not: null }, id: { not: excludeOrderId }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date(Date.now() - 10 * 60_000) } }] },
     select: { binanceAmount: true },
-    take: 500,
+    take: 2000,
   });
-  const taken = new Set(live.map((o) => Math.round(parseFloat(o.binanceAmount ?? "0") * 100)));
-  let cents = Math.round(parseFloat(usdt) * 100);
-  for (let i = 0; i < 50 && taken.has(cents); i++) cents += 1;
-  return (cents / 100).toFixed(2);
+  const taken = new Set(live.map((o) => Math.round(parseFloat(o.binanceAmount ?? "0") * 1000)));
+  const baseMilli = Math.round(parseFloat(usdt) * 100) * 10; // whole cents, in thousandths
+  // Never a round tail (…0): 1.250 would read as a plain 1.25.
+  const tails = Array.from({ length: 99 }, (_, i) => i + 1).filter((t) => t % 10 !== 0);
+  for (let i = tails.length - 1; i > 0; i--) { const j = randomInt(0, i + 1); [tails[i], tails[j]] = [tails[j]!, tails[i]!]; }
+  for (const t of tails) if (!taken.has(baseMilli + t)) return ((baseMilli + t) / 1000).toFixed(3);
+  // 99 open orders at the same price: keep going past +0.099.
+  for (let t = 101; t < 1000; t++) if (t % 10 !== 0 && !taken.has(baseMilli + t)) return ((baseMilli + t) / 1000).toFixed(3);
+  return ((baseMilli + 1000 + randomInt(1, 1000)) / 1000).toFixed(3);
 }
 
 /** `direct`: buy exactly these lines (website), leaving the bot cart and its coupon alone. */
@@ -374,7 +383,10 @@ export async function createBinanceManualCheckout(userId: string, opts: { useWal
     const applied = opts.useWallet
       ? await applyWalletTx(tx, userId, order.id, orderNumber, totalMinor, { alignToUsdtCent: cur, orderCurrency: cur })
       : { walletUsed: 0, owed: totalMinor };
-    const owedUsdt = await uniqueBinanceAmountTx(tx, applied.walletUsed > 0 ? toUsdtAmount(applied.owed, cur) : usdt, order.id);
+    const plainUsdt = applied.walletUsed > 0 ? toUsdtAmount(applied.owed, cur) : usdt;
+    // Website: a unique 3-decimal amount, matched automatically. Telegram bot:
+    // the plain amount — the customer confirms with the Binance Order ID.
+    const owedUsdt = opts.source === "WEB" ? await uniqueBinanceAmountTx(tx, plainUsdt, order.id) : plainUsdt;
     // The 2dp USDT quote is what the customer actually sends and what the
     // verifier compares against, so record that exact value as the amount owed.
     const owedRecorded = usdtToMinor(owedUsdt, cur);
@@ -389,7 +401,9 @@ export async function createBinanceManualCheckout(userId: string, opts: { useWal
   });
 
   await enqueueAdminAlert(
-    `🟡 New Binance order ${created.orderNumber} — ${formatMinor(created.totalMinor, cur as CurrencyCode)} (= ${created.binanceAmount} USDT). Auto-confirms when payment arrives; otherwise verify UID ${uid} and confirm in the panel.`,
+    opts.source === "WEB"
+      ? `🟡 New Binance order ${created.orderNumber} (website) — ${formatMinor(created.totalMinor, cur as CurrencyCode)} (= ${created.binanceAmount} USDT, unique amount). Auto-confirms when exactly this amount arrives; otherwise verify UID ${uid} and confirm in the panel.`
+      : `🟡 New Binance order ${created.orderNumber} — ${formatMinor(created.totalMinor, cur as CurrencyCode)} (= ${created.binanceAmount} USDT). Confirmed when the customer sends the Binance Order ID; otherwise verify UID ${uid} and confirm in the panel.`,
   );
   return { ...created, currency: cur, binanceUid: uid, binanceAsset: "USDT" };
 }
