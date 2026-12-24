@@ -178,7 +178,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
 @keyframes spin2{from{transform:rotateY(64deg) rotateZ(0)}to{transform:rotateY(64deg) rotateZ(-360deg)}}
 .fc{position:absolute;width:200px;padding:14px;border-radius:20px;background:linear-gradient(150deg,rgba(255,255,255,.18),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(14px);box-shadow:0 30px 60px -12px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.3);display:flex;gap:12px;align-items:center;animation:flt 6s ease-in-out infinite;cursor:pointer}
 .fc .fi{flex:0 0 52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:28px;background:linear-gradient(135deg,rgba(139,92,246,.5),rgba(34,211,238,.35));overflow:hidden}.fc .fi img{width:100%;height:100%;object-fit:cover}
-.fc b{display:block;font-size:13.5px;line-height:1.25;max-height:34px;overflow:hidden}.fc small{display:block;margin-top:4px;font-size:12.5px;font-weight:800;color:#86efac}
+.fc>div:last-child{min-width:0}.fc b{display:block;font-size:13.5px;line-height:1.25;max-height:34px;overflow:hidden}.fc small{display:block;margin-top:4px;font-size:12.5px;font-weight:800;color:#86efac}
 .f1{left:2%;top:6%;transform:translateZ(90px)}.f2{right:0;top:36%;transform:translateZ(150px);animation-delay:-2s}.f3{left:10%;bottom:4%;transform:translateZ(40px);animation-delay:-4s}
 @keyframes flt{50%{translate:0 -16px}}
 .card{background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);border-radius:22px;transform:perspective(900px) rotateX(var(--rx,0)) rotateY(var(--ry,0)) translateY(var(--ty,0));transition:transform .18s ease-out,border-color .2s,box-shadow .2s;will-change:transform}
@@ -198,6 +198,96 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
 .rv{opacity:0;transform:translateY(26px);transition:opacity .6s ease,transform .6s ease}.rv.in{opacity:1;transform:none}
 @media (max-width:820px){.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.stats div{min-width:0;padding:8px 6px;text-align:center}.stats b{font-size:12.5px;line-height:1.25}.stats span{font-size:10px}.cta .btn{flex:1 1 auto;text-align:center;padding:11px 14px;font-size:14px}.hero{padding:26px 20px;min-height:0}.hero h1{font-size:34px;letter-spacing:-1px}.scene{height:270px;margin-top:8px}.fc{width:170px;padding:10px}.fc .fi{flex-basis:44px;height:44px;font-size:22px}.orb{width:160px;height:160px;margin:-80px 0 0 -80px}.ring.r1{width:260px;height:260px;margin:-130px 0 0 -130px}.ring.r2{width:210px;height:210px;margin:-105px 0 0 -105px}}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
+/* ───── Storefront v3: aligned layout, product cards with Add to cart / Buy now, cart drawer ───── */
+.wrap{max-width:1240px;padding:0 20px}
+header.top .bar{height:70px;gap:14px}
+.search{height:44px;border-radius:14px;background:rgba(255,255,255,.06);transition:border-color .2s,background .2s}.search:focus-within{border-color:rgba(139,92,246,.6);background:rgba(255,255,255,.09)}
+.acts{display:flex;align-items:center;gap:8px}
+.cartbtn{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:var(--card);border:1px solid var(--line);font-size:19px;cursor:pointer;color:var(--tx)}
+.cartbtn:hover{border-color:rgba(139,92,246,.6)}
+.badge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:linear-gradient(135deg,#f472b6,#8b5cf6);color:#fff;font-size:11px;font-weight:800;display:none;place-items:center;box-shadow:0 4px 12px rgba(244,114,182,.5)}
+.badge.on{display:grid}
+.hero{display:grid;grid-template-columns:1.15fr 1fr;gap:28px;align-items:center;margin:24px 0 10px}
+.feat{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0 4px}
+.feat div{display:flex;gap:12px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.feat i{font-style:normal;font-size:22px;width:42px;height:42px;flex:0 0 42px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(139,92,246,.35),rgba(34,211,238,.18))}
+.feat b{display:block;font-size:14px}.feat span{font-size:12px;color:var(--mut)}
+.chips{padding:18px 0 4px}
+.rail-t,.sec-t{display:flex;justify-content:space-between;align-items:flex-end;margin:28px 0 14px}
+.rail-t h2,.sec-t h2{font-size:22px;margin:0}
+.rail{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px;overflow:visible;padding:0}
+.rail .card{flex:none}
+.grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.card{border-radius:20px}
+.thumb{aspect-ratio:4/3;font-size:54px;position:relative}
+.thumb .em{filter:drop-shadow(0 10px 22px rgba(0,0,0,.45));transition:transform .3s}.card:hover .thumb .em{transform:scale(1.1) rotate(-4deg)}
+.thumb.h0{background:radial-gradient(circle at 30% 20%,rgba(139,92,246,.55),rgba(59,7,100,.2) 60%),#120a24}
+.thumb.h1{background:radial-gradient(circle at 30% 20%,rgba(34,211,238,.45),rgba(8,47,73,.25) 60%),#06141c}
+.thumb.h2{background:radial-gradient(circle at 30% 20%,rgba(244,114,182,.45),rgba(80,7,36,.25) 60%),#1a0812}
+.thumb.h3{background:radial-gradient(circle at 30% 20%,rgba(34,197,94,.42),rgba(5,46,22,.25) 60%),#06140b}
+.thumb.h4{background:radial-gradient(circle at 30% 20%,rgba(245,158,11,.42),rgba(69,26,3,.25) 60%),#160e04}
+.thumb.h5{background:radial-gradient(circle at 30% 20%,rgba(99,102,241,.5),rgba(30,27,75,.25) 60%),#0b0b1f}
+.cb{padding:14px 14px 14px;gap:8px}
+.ccat{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--mut)}
+.cn{font-size:15px;min-height:39px}
+.cp{margin-top:0}.cp b{font-size:19px}
+.cm{align-items:center}
+.ca{display:grid;grid-template-columns:auto 1fr;gap:8px;margin-top:auto;padding-top:6px}
+.ca button{border:0;border-radius:12px;height:40px;font:inherit;font-weight:800;font-size:13.5px;cursor:pointer;color:#fff;transition:transform .12s,filter .2s}
+.ca button:active{transform:scale(.96)}
+.ca .add{width:44px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);font-size:17px}.ca .add:hover{background:rgba(255,255,255,.14)}
+.ca .buy{background:linear-gradient(135deg,#8b5cf6,#6366f1 60%,#22d3ee);box-shadow:0 8px 20px -8px rgba(139,92,246,.8)}.ca .buy:hover{filter:brightness(1.1)}
+.ca button[disabled]{opacity:.45;cursor:not-allowed;box-shadow:none}
+.card.out .ca{grid-template-columns:1fr}
+.pact{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:6px}
+.pact .btn{padding:14px 12px}
+.foot{grid-template-columns:1.6fr repeat(4,1fr);gap:24px}
+footer{padding:40px 0 16px}
+/* cart drawer */
+.drawer-bg{position:fixed;inset:0;background:rgba(3,4,10,.6);backdrop-filter:blur(3px);z-index:44;opacity:0;pointer-events:none;transition:opacity .2s}
+.drawer-bg.open{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100vw);z-index:45;background:rgba(13,13,26,.97);backdrop-filter:blur(20px);border-left:1px solid rgba(255,255,255,.1);display:flex;flex-direction:column;transform:translateX(105%);transition:transform .25s ease;box-shadow:-30px 0 80px -20px rgba(0,0,0,.8)}
+.drawer.open{transform:none}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:18px 20px;border-bottom:1px solid var(--line);font-size:17px}
+.db{flex:1;overflow:auto;padding:12px 16px}
+.df{border-top:1px solid var(--line);padding:16px 20px calc(16px + env(safe-area-inset-bottom))}
+.ci{display:grid;grid-template-columns:64px 1fr auto;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line)}
+.ci .im{width:64px;height:64px;border-radius:14px;display:grid;place-items:center;font-size:30px;overflow:hidden}.ci .im img{width:100%;height:100%;object-fit:cover}
+.ci b{display:block;font-size:14px;line-height:1.3}.ci small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.ci .pr{font-weight:800;font-size:15px;text-align:right}
+.st{display:inline-flex;align-items:center;gap:4px;margin-top:8px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:2px}
+.st button{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--tx);font-size:16px;font-weight:800;cursor:pointer}.st button:hover{background:var(--card2)}
+.st span{min-width:26px;text-align:center;font-weight:800;font-size:14px}
+.rm{display:block;margin-top:8px;background:none;border:0;color:var(--mut);font-size:12px;cursor:pointer;padding:0;font-family:inherit}.rm:hover{color:#fca5a5}
+.cempty{text-align:center;padding:60px 10px;color:var(--mut)}.cempty div{font-size:52px;margin-bottom:10px}
+.ctot{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:15px}.ctot b{font-size:22px}
+.cosum .li{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:4px 0;color:var(--tx)}.cosum .li span{color:var(--mut)}
+@media (max-width:1100px){.feat{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:820px){
+  .wrap{padding:0 14px}
+  header.top .bar{height:auto;flex-wrap:wrap;padding:10px 14px;gap:10px}
+  .logo{margin-right:auto;min-width:0}.logo span{display:inline;font-size:16.5px}.logo i{width:32px;height:32px}
+  .acts{gap:6px}
+  .search{order:9;flex:1 1 calc(100% - 80px);height:42px}.sel{order:10;height:42px!important}
+  .cp .sub{display:none}
+  .sel{height:38px;padding:0 4px;font-size:13px;border-radius:11px}.me{height:38px;padding:0 10px;font-size:12.5px;max-width:132px;overflow:hidden;text-overflow:ellipsis;border-radius:11px}.cartbtn{width:38px;height:38px;border-radius:11px;font-size:17px}
+  .hero .stats{display:none}
+  .toast{bottom:auto;top:76px}
+  .hero{grid-template-columns:1fr;padding:24px 18px;margin-top:14px;border-radius:24px}
+  .hero h1{font-size:31px}
+  .scene{display:none}
+  .feat{grid-template-columns:repeat(2,1fr);gap:8px}.feat div{padding:10px;gap:8px}.feat i{width:34px;height:34px;flex-basis:34px;font-size:18px}.feat b{font-size:12.5px}.feat span{font-size:11px}
+  .rail{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -14px;padding:0 14px 6px;gap:10px;scrollbar-width:none}.rail::-webkit-scrollbar{display:none}
+  .rail .card{flex:0 0 calc(50% - 5px);scroll-snap-align:start}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .cb{padding:10px}.cn{font-size:13.5px;min-height:35px}.cp b{font-size:16px}.ccat{font-size:10px}
+  .ca{gap:6px}.ca button{height:36px;font-size:12.5px;border-radius:10px}.ca .add{width:38px;font-size:15px}
+  .cm{font-size:11px}
+  .foot{grid-template-columns:1fr 1fr}.foot>div:first-child{grid-column:1/-1}
+  .rail-t,.sec-t{margin:22px 0 10px}.rail-t h2,.sec-t h2{font-size:19px}
+  .tabs{display:flex}
+}
+@media (max-width:380px){.me{font-size:0;padding:0;width:40px;justify-content:center}.me:before{content:"👤";font-size:17px}}
 </style>
 </head>
 <body>
@@ -208,13 +298,14 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
   <div class="search">🔎<input id="q" placeholder="Search products…" autocomplete="off"></div>
   <nav class="nav"><a data-go="shop" class="on">Shop</a><a data-go="orders">Orders</a><a data-go="wallet">Wallet</a><a data-go="account">Account</a></nav>
   <select class="sel" id="cur" title="Currency"><option>USD</option><option>INR</option></select>
-  <div class="me" id="me">🔐 Log in</div>
+  <div class="acts"><button class="cartbtn" id="cartBtn" title="Cart" aria-label="Cart">🛒<span class="badge" id="cartN">0</span></button>
+  <div class="me" id="me">🔐 Log in</div></div>
 </div></header>
 
 <main class="wrap">
   <section class="page on" id="p-shop">
     <div class="hero" id="hero">
-      <div><span class="eyebrow"><b></b>Live store · instant delivery 24/7</span><h1>Premium digital products, delivered instantly.</h1><p>Accounts, keys and subscriptions — paid from your wallet, delivered in seconds, with replacement warranty.</p>
+      <div><span class="eyebrow"><b></b>Live store · instant delivery 24/7</span><h1>Premium digital products, delivered instantly.</h1><p>Accounts, keys and subscriptions at reseller prices — pay by wallet, UPI, Binance Pay or crypto, delivered in seconds with replacement warranty.</p>
         <div class="cta"><button class="btn" id="heroShop">🛍 Shop now</button><button class="btn ghost" id="heroLogin">🔐 Log in / Sign up</button><a class="btn ghost" id="heroTg" target="_blank" rel="noopener" style="display:none">✈️ Also on Telegram</a></div>
         <div class="stats"><div><b id="stP">—</b><span>Products</span></div><div><b>⚡ Instant</b><span>Auto delivery</span></div><div><b>🛡 Warranty</b><span>Replacements</span></div><div><b>24/7</b><span>Support</span></div></div></div>
       <div class="scene" id="scene" aria-hidden="true">
@@ -226,6 +317,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
         </div>
       </div>
     </div>
+    <div class="feat"><div><i>⚡</i><p style="margin:0"><b>Instant delivery</b><span>Most items in seconds</span></p></div><div><i>🛡</i><p style="margin:0"><b>Warranty</b><span>Free replacements</span></p></div><div><i>🔒</i><p style="margin:0"><b>Secure checkout</b><span>UPI · Binance · Crypto</span></p></div><div><i>💬</i><p style="margin:0"><b>24/7 support</b><span>Real people, fast</span></p></div></div>
     <div class="chips" id="chips"></div>
     <div id="rails"></div>
     <div class="sec-t"><h2 id="listTitle">All products</h2><span class="sub" id="count"></span></div>
@@ -241,7 +333,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
       <div class="rail-t"><h2>How it works</h2></div>
       <div class="how">
         <div><em>1</em><b>Create your account</b><p>Google, an email code or Telegram — no password to remember.</p></div>
-        <div><em>2</em><b>Add balance</b><p>Top up your wallet with UPI or crypto (USDT and more) in a minute.</p></div>
+        <div><em>2</em><b>Add to cart &amp; pay</b><p>Pick products, then pay by wallet, UPI, Binance Pay or crypto — you confirm every order first.</p></div>
         <div><em>3</em><b>Buy &amp; get it instantly</b><p>Keys and accounts appear right away, with copy buttons and a .txt download.</p></div>
       </div>
       <div class="rail-t"><h2>Questions</h2></div>
@@ -268,15 +360,16 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
 
 <nav class="tabs" id="tabs">
   <div class="tab on" data-go="shop"><span>🛍</span>Shop</div>
-  <div class="tab" data-go="wallet"><span>💰</span>Wallet</div>
+  <div class="tab" data-go="cart" style="position:relative"><span>🛒</span>Cart<i class="badge" id="cartN2" style="top:2px;right:calc(50% - 26px)">0</i></div>
   <div class="tab" data-go="orders"><span>📦</span>Orders</div>
+  <div class="tab" data-go="wallet"><span>💰</span>Wallet</div>
   <div class="tab" data-go="account"><span>👤</span>Account</div>
-  <div class="tab" data-go="support"><span>💬</span>Support</div>
-  <div class="tab" data-go="home"><span>🏠</span>Home</div>
 </nav>
 
 <div class="modal-bg" id="mbg"></div>
 <div class="modal" id="modal"><div class="mh"><b id="mt"></b><button class="x" id="mx">✕</button></div><div class="mb" id="mbody"></div></div>
+<div class="drawer-bg" id="cbg"></div>
+<aside class="drawer" id="cart" aria-label="Cart"><div class="dh"><b>🛒 Your cart</b><button class="x" id="cx">✕</button></div><div class="db" id="cbody"></div><div class="df" id="cfoot"></div></aside>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -357,6 +450,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
   // ── navigation ──
   function go(name){
     if (name === "home") { name = "shop"; window.scrollTo({ top: 0, behavior: "smooth" }); }
+    if (name === "cart") { openCart(); return; }
     if (name === "support") {
       if (cfg.bot) { window.open("https://t.me/" + cfg.bot + "?start=support", "_blank"); return; }
       openModal("💬 Support", '<p>Need help with an order? Open it in 📦 <b>Orders</b> and reply to its email with your order number — we answer around the clock.</p><button class="btn block" id="supO">📦 My orders</button>');
@@ -484,23 +578,29 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     $("chips").innerHTML = h;
     Array.prototype.forEach.call($("chips").children, function(el){ el.onclick = function(){ catFilter = el.getAttribute("data-c"); renderChips(); renderGrid(); }; });
   }
+  function hue(s){ var h = 0; s = String(s || ""); for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h % 6; }
+  function catName(id){ if (!cat || !id) return ""; var c = cat.categories.filter(function(x){ return x.id === id; })[0]; return c ? c.name : ""; }
   function cardHtml(p){
-    var stock = !p.inStock ? "❌ Sold out" : (p.stock == null ? "∞ in stock" : p.stock + " left");
+    var stock = !p.inStock ? "❌ Sold out" : (p.stock == null ? "✅ In stock" : (p.stock <= 5 ? "🔥 Only " + p.stock + " left" : "✅ " + p.stock + " in stock"));
     var off = p.inStock && p.wasPriceMinor && p.fromPriceMinor && p.wasPriceMinor > p.fromPriceMinor ? Math.round((1 - p.fromPriceMinor / p.wasPriceMinor) * 100) : 0;
+    var buyable = p.inStock && p.fromPriceMinor != null;
     return '<div class="card' + (p.inStock ? "" : " out") + '" data-p="' + esc(p.id) + '">'
       + (p.onSale ? '<span class="tag">🔥 SALE</span>' : (!p.inStock ? '<span class="tag out">Sold out</span>' : ""))
       + (off >= 5 ? '<span class="off">-' + off + '%</span>' : "")
-      + '<div class="thumb">' + (p.imageUrl ? '<img loading="lazy" src="' + esc(p.imageUrl) + '" alt="">' : esc(p.iconEmoji || "🛍")) + '</div>'
-      + '<div class="cb"><div class="cn">' + esc(p.name) + '</div>'
-      + '<div class="cp"><b>' + money(p.fromPriceMinor, cat.currency) + '</b>' + (p.wasPriceMinor ? '<span class="was">' + money(p.wasPriceMinor, cat.currency) + '</span>' : "") + '</div>'
-      + '<div class="cm"><span>' + stock + '</span><span>' + (p.rating ? "⭐ " + p.rating : "") + '</span></div></div></div>';
+      + '<div class="thumb h' + hue(p.categoryId || p.name) + '">' + (p.imageUrl ? '<img loading="lazy" src="' + esc(p.imageUrl) + '" alt="">' : '<span class="em">' + esc(p.iconEmoji || "🛍") + '</span>') + '</div>'
+      + '<div class="cb">' + (catName(p.categoryId) ? '<div class="ccat">' + esc(catName(p.categoryId)) + '</div>' : "") + '<div class="cn">' + esc(p.name) + '</div>'
+      + '<div class="cm"><span>' + stock + '</span><span>' + (p.rating ? "⭐ " + p.rating + (p.ratingCount ? ' <span class="sub">(' + p.ratingCount + ')</span>' : "") : "") + '</span></div>'
+      + '<div class="cp"><b>' + money(p.fromPriceMinor, cat.currency) + '</b>' + (p.wasPriceMinor && p.wasPriceMinor > (p.fromPriceMinor || 0) ? '<span class="was">' + money(p.wasPriceMinor, cat.currency) + '</span>' : "") + (p.variants && p.variants.length > 1 ? '<span class="sub">' + p.variants.length + ' options</span>' : "") + '</div>'
+      + (buyable ? '<div class="ca"><button class="add" data-add="' + esc(p.id) + '" title="Add to cart" aria-label="Add to cart">🛒</button><button class="buy" data-buy="' + esc(p.id) + '">⚡ Buy now</button></div>' : '<div class="ca"><button class="add" disabled style="width:auto">Sold out</button></div>')
+      + '</div></div>';
   }
   function renderRails(show){
     var el = $("rails"); if (!el) return;
     if (!show) { el.innerHTML = ""; return; }
     var live = cat.products.filter(function(p){ return p.inStock && p.fromPriceMinor != null; });
-    var deals = live.filter(function(p){ return p.onSale || (p.wasPriceMinor && p.wasPriceMinor > p.fromPriceMinor); }).slice(0, 12);
-    var top = live.filter(function(p){ return p.rating; }).sort(function(a, b){ return (b.rating - a.rating) || (b.ratingCount - a.ratingCount); }).slice(0, 12);
+    // One full row on desktop (the grid fills the width), a swipe row on phones.
+    var deals = live.filter(function(p){ return p.onSale || (p.wasPriceMinor && p.wasPriceMinor > p.fromPriceMinor); }).slice(0, 5);
+    var top = live.filter(function(p){ return p.rating; }).sort(function(a, b){ return (b.rating - a.rating) || (b.ratingCount - a.ratingCount); }).slice(0, 5);
     var h = "";
     if (deals.length) h += '<div class="rail-t"><h2>🔥 Deals</h2><span class="sub">' + deals.length + ' on sale</span></div><div class="rail">' + deals.map(cardHtml).join("") + '</div>';
     if (top.length >= 3) h += '<div class="rail-t"><h2>⭐ Top rated</h2></div><div class="rail">' + top.map(cardHtml).join("") + '</div>';
@@ -519,7 +619,11 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     if (!list.length) { $("grid").innerHTML = '<div class="empty">Nothing found. Try another word.</div>'; return; }
     $("grid").innerHTML = list.map(cardHtml).join("");
     fx3d();
-    Array.prototype.forEach.call(document.querySelectorAll("[data-p]"), function(el){ el.onclick = function(){ openProduct(el.getAttribute("data-p")); }; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-p]"), function(el){ el.onclick = function(ev){
+      var a = ev.target.closest && ev.target.closest("[data-add],[data-buy]");
+      if (a) { ev.stopPropagation(); quickAction(a.getAttribute("data-add") ? "add" : "buy", el.getAttribute("data-p")); return; }
+      openProduct(el.getAttribute("data-p"));
+    }; });
   }
   // ── 3D: tilt + shine on cards, parallax hero scene, reveal on scroll ──
   var fine = window.matchMedia && window.matchMedia("(hover:hover) and (pointer:fine)").matches;
@@ -598,7 +702,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     if (v && v.inStock && v.priceMinor != null) {
       h += '<div class="qty"><button id="qm">−</button><input id="qi" inputmode="numeric" value="' + cur.qty + '"><button id="qp">+</button><span class="sub">' + (v.stock == null ? "Any quantity" : v.stock + " available") + '</span></div>'
         + '<div class="total"><span>Total</span><b>' + money(total, p.currency) + '</b></div>'
-        + '<button class="btn ok block" id="buy">🛒 Buy now — ' + money(total, p.currency) + '</button>'
+        + '<div class="pact"><button class="btn ghost" id="addc">🛒 Add to cart</button><button class="btn ok" id="buy">⚡ Buy now — ' + money(total, p.currency) + '</button></div>'
         + '<div class="sub" style="margin-top:10px;text-align:center">You choose how to pay on the next step: 👛 Wallet' + (cfg.upi && cfg.upi.enabled ? ' · 🇮🇳 UPI' : '') + (cfg.binance ? ' · 🟡 Binance Pay' : '') + (cfg.networks.length ? ' · 🪙 Crypto' : '') + '. Nothing is charged until you confirm.</div>';
     } else {
       h += '<button class="btn ghost block" disabled>❌ Sold out</button>' + (cfg.bot && p.slug ? '<div class="sub" style="margin-top:10px;text-align:center"><a target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=p_' + esc(p.slug) + '">🔔 Get notified in Telegram</a></div>' : "");
@@ -608,15 +712,106 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     Array.prototype.forEach.call(document.querySelectorAll("[data-v]"), function(el){ el.onclick = function(){ var x = p.variants.filter(function(y){ return y.id === el.getAttribute("data-v"); })[0]; if (x && x.inStock) { cur.v = x; cur.qty = 1; renderProduct(); } }; });
     var setQ = function(n){ n = Math.max(1, Math.min(maxQ, Math.floor(Number(n) || 1))); cur.qty = n; renderProduct(); };
     if ($("qm")) { $("qm").onclick = function(){ setQ(cur.qty - 1); }; $("qp").onclick = function(){ setQ(cur.qty + 1); }; $("qi").onchange = function(){ setQ($("qi").value); }; }
-    if ($("buy")) $("buy").onclick = function(){ if (!me) { needLogin(function(){ openProduct(p.id); }); return; } checkout(total); };
+    if ($("buy")) $("buy").onclick = function(){ if (!me) { needLogin(function(){ openProduct(p.id); }); return; } checkout([lineOf(p, v, cur.qty, price)], false); };
+    if ($("addc")) $("addc").onclick = function(){ addToCart(lineOf(p, v, cur.qty, price), p); closeModal(); };
   }
   // ── checkout: confirm the order, then choose how to pay ──
   // Nothing is ever charged on the first tap: the buyer sees the order and
   // picks Wallet / UPI / Binance Pay / Crypto / Pay Later, then confirms.
   var pendingBuy = null;
   function idemKey(){ return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2); }
-  function checkout(total){
-    var p = cur.p, v = cur.v, cy = p.currency, qty = cur.qty;
+  /** One checkout line, from the product sheet or the cart. */
+  function lineOf(p, v, qty, unit){
+    return { pid: p.id, vid: v.id, qty: qty, unit: unit, cur: p.currency, name: p.name, vname: v.name && !/^standard$/i.test(v.name) ? v.name : "", emoji: p.iconEmoji || "🛍", img: (p.images && p.images[0]) || p.imageUrl || null, stock: v.stock == null ? null : v.stock, cat: p.categoryId || p.name };
+  }
+  // ── cart (kept in this browser; prices re-checked before checkout) ──
+  var cart = [];
+  try { cart = JSON.parse(localStorage.getItem("cart_v1") || "[]") || []; if (!Array.isArray(cart)) cart = []; } catch (e) { cart = []; }
+  function saveCart(){ try { localStorage.setItem("cart_v1", JSON.stringify(cart)); } catch (e) {} cartBadge(); }
+  function cartCount(){ return cart.reduce(function(n, l){ return n + l.qty; }, 0); }
+  function cartBadge(){ var n = cartCount(); ["cartN", "cartN2"].forEach(function(id){ var el = $(id); if (!el) return; el.textContent = n > 99 ? "99+" : String(n); el.classList.toggle("on", n > 0); }); }
+  function addToCart(line, p){
+    var ex = cart.filter(function(l){ return l.vid === line.vid; })[0];
+    if (ex && ex.cur !== line.cur) { cart = cart.filter(function(l){ return l !== ex; }); ex = null; }
+    if (ex) { ex.qty = Math.min(ex.stock == null ? 100000 : ex.stock, ex.qty + line.qty); ex.unit = line.unit; }
+    else { if (cart.length && cart[0].cur !== line.cur) cart = []; cart.push(line); }
+    saveCart(); toast("🛒 Added to cart — " + line.name);
+    var b = $("cartBtn"); if (b && b.animate) b.animate([{ transform: "scale(1)" }, { transform: "scale(1.18)" }, { transform: "scale(1)" }], { duration: 320 });
+  }
+  function cartTotal(){ return cart.reduce(function(s, l){ return s + l.unit * l.qty; }, 0); }
+  function openCart(){ renderCart(); $("cart").classList.add("open"); $("cbg").classList.add("open"); refreshCart(); }
+  function closeCart(){ $("cart").classList.remove("open"); $("cbg").classList.remove("open"); }
+  $("cartBtn").onclick = openCart; $("cx").onclick = closeCart; $("cbg").onclick = closeCart;
+  function renderCart(){
+    if (!cart.length) {
+      $("cbody").innerHTML = '<div class="cempty"><div>🛒</div><b>Your cart is empty</b><p class="sub">Add products with the 🛒 button and buy them together.</p></div>';
+      $("cfoot").innerHTML = '<button class="btn block" id="cshop">🛍 Browse products</button>'; $("cshop").onclick = function(){ closeCart(); go("shop"); };
+      return;
+    }
+    $("cbody").innerHTML = cart.map(function(l, i){
+      return '<div class="ci"><div class="im thumb h' + hue(l.cat) + '">' + (l.img ? '<img src="' + esc(l.img) + '" alt="">' : esc(l.emoji)) + '</div>'
+        + '<div><b>' + esc(l.name) + '</b>' + (l.vname ? '<small>' + esc(l.vname) + '</small>' : "") + '<small>' + money(l.unit, l.cur) + ' each</small>'
+        + '<div class="st"><button data-cq="' + i + '" data-d="-1" aria-label="Less">−</button><span>' + l.qty + '</span><button data-cq="' + i + '" data-d="1" aria-label="More">+</button></div><button class="rm" data-crm="' + i + '">Remove</button></div>'
+        + '<div class="pr">' + money(l.unit * l.qty, l.cur) + '</div></div>';
+    }).join("");
+    $("cfoot").innerHTML = '<div class="ctot"><span>Subtotal · ' + cartCount() + ' item' + (cartCount() === 1 ? "" : "s") + '</span><b>' + money(cartTotal(), cart[0].cur) + '</b></div>'
+      + '<button class="btn ok block" id="cgo">✅ Checkout — ' + money(cartTotal(), cart[0].cur) + '</button><div class="sub" style="text-align:center;margin-top:8px">Choose Wallet, UPI, Binance Pay or crypto on the next step.</div>';
+    Array.prototype.forEach.call($("cbody").querySelectorAll("[data-cq]"), function(el){ el.onclick = function(){ var l = cart[Number(el.getAttribute("data-cq"))]; if (!l) return; l.qty = Math.max(1, Math.min(l.stock == null ? 100000 : l.stock, l.qty + Number(el.getAttribute("data-d")))); saveCart(); renderCart(); }; });
+    Array.prototype.forEach.call($("cbody").querySelectorAll("[data-crm]"), function(el){ el.onclick = function(){ cart.splice(Number(el.getAttribute("data-crm")), 1); saveCart(); renderCart(); }; });
+    $("cgo").onclick = function(){
+      if (!me) { closeCart(); needLogin(function(){ openCart(); }); return; }
+      $("cgo").disabled = true; $("cgo").textContent = "⏳ Checking prices…";
+      refreshCart().then(function(changed){
+        if (!cart.length) { renderCart(); return; }
+        if (changed) { renderCart(); toast("Prices or stock changed — please check your cart."); return; }
+        closeCart(); checkout(cart.slice(), true);
+      });
+    };
+  }
+  /** Re-price the cart from the live catalogue (currency, bulk tiers, stock). Resolves true when something changed. */
+  var refreshing = null;
+  function refreshCart(){
+    if (refreshing) return refreshing;
+    var ids = cart.map(function(l){ return l.pid; }).filter(function(x, i, a){ return a.indexOf(x) === i; });
+    if (!ids.length) return Promise.resolve(false);
+    refreshing = Promise.all(ids.map(function(id){ return api("product/" + encodeURIComponent(id) + "?currency=" + currency).catch(function(){ return null; }); })).then(function(ps){
+      var changed = false, byId = {};
+      ps.forEach(function(p, i){ byId[ids[i]] = p; });
+      cart = cart.filter(function(l){
+        var p = byId[l.pid]; var v = p && p.variants.filter(function(x){ return x.id === l.vid; })[0];
+        if (!v || !v.inStock || v.priceMinor == null) { changed = true; return false; }
+        var unit = v.priceMinor;
+        if (p.variants[0] && v.id === p.variants[0].id && p.bulk && p.bulk.length) p.bulk.forEach(function(t){ if (l.qty >= t.minQty && t.unitPriceMinor < unit) unit = t.unitPriceMinor; });
+        var stock = v.stock == null ? null : v.stock;
+        if (stock != null && l.qty > stock) { l.qty = stock; changed = true; }
+        if (unit !== l.unit || p.currency !== l.cur) { changed = true; }
+        l.unit = unit; l.cur = p.currency; l.stock = stock; l.name = p.name; l.img = (p.images && p.images[0]) || p.imageUrl || null; l.emoji = p.iconEmoji || l.emoji;
+        return true;
+      });
+      saveCart(); if ($("cart").classList.contains("open")) renderCart();
+      return changed;
+    }).then(function(c){ refreshing = null; return c; }, function(){ refreshing = null; return false; });
+    return refreshing;
+  }
+  /** Add / Buy straight from a product card: one option → done; several → the product sheet. */
+  function quickAction(kind, pid){
+    var c = cat && cat.products.filter(function(x){ return x.id === pid; })[0];
+    var opts = c ? (c.variants || []).filter(function(v){ return v.inStock && v.priceMinor != null; }) : [];
+    if (!c || (c.variants || []).length !== 1 || opts.length !== 1) { openProduct(pid); return; }
+    var v = opts[0], line = lineOf({ id: c.id, currency: cat.currency, name: c.name, iconEmoji: c.iconEmoji, imageUrl: c.imageUrl, categoryId: c.categoryId }, { id: v.id, name: v.name, stock: c.stock }, 1, v.priceMinor);
+    if (kind === "add") { addToCart(line); return; }
+    if (!me) { needLogin(function(){ quickAction("buy", pid); }); return; }
+    // Bulk tiers / personal prices: let the server-side quote check catch any difference.
+    checkout([line], false);
+  }
+  cartBadge();
+
+  // ── checkout: confirm the order, then choose how to pay ──
+  // Nothing is ever charged on the first tap: the buyer sees the order and
+  // picks Wallet / UPI / Binance Pay / Crypto / Pay Later, then confirms.
+  function checkout(lines, fromCart){
+    var cy = lines[0].cur;
+    var total = lines.reduce(function(s, l){ return s + l.unit * l.qty; }, 0);
     var same = me.walletCurrency === cy, bal = me.balanceMinor || 0;
     var walletOk = !same || bal >= total;
     var shortfall = same ? Math.max(100, total - bal) : null;
@@ -629,14 +824,13 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     if (bn) opts.push({ id: "bnpl", ic: "🕐", t: "Pay Later", d: "Available " + money(bn.availableMinor, bn.currency) + (bnOk ? " — get it now, pay later" : " — not enough for this order"), dis: !bnOk });
     var sel = walletOk ? "wallet" : (opts[1] ? opts[1].id : "wallet");
     var useW = false;
+    var pb = { lines: lines.map(function(l){ return { variantId: l.vid, qty: l.qty }; }), total: total, currency: cy, pid: lines[0].pid, fromCart: !!fromCart };
     var label = function(){
       return { wallet: walletOk ? "✅ Pay " + money(total, cy) + " from wallet" : "➕ Top up " + (shortfall ? money(shortfall, cy) : "") + " & buy", upi: "🇮🇳 Pay " + money(same ? (walletOk ? total : shortfall) : total, cy) + " with UPI", binance: "🟡 Pay with Binance", crypto: "🪙 Pay with crypto", bnpl: "🕐 Buy now, pay later" }[sel];
     };
     var draw = function(){
-      var vn = v.name && !/^standard$/i.test(v.name) ? v.name : "";
-      var h = '<div class="cosum"><div class="row"><span>' + esc((p.iconEmoji ? p.iconEmoji + " " : "") + p.name) + (vn ? " · " + esc(vn) : "") + '</span></div>'
-        + '<div class="row"><span>Quantity</span><b>' + qty + '</b></div>'
-        + '<div class="row"><span>Price</span><b>' + money(Math.round(total / qty), cy) + (qty > 1 ? " × " + qty : "") + '</b></div>'
+      var h = '<div class="cosum">'
+        + lines.map(function(l){ return '<div class="li"><span>' + esc(l.emoji + " " + l.name) + (l.vname ? " · " + esc(l.vname) : "") + ' × ' + l.qty + '</span><b>' + money(l.unit * l.qty, cy) + '</b></div>'; }).join("")
         + '<div class="row tot"><span>Total</span><b>' + money(total, cy) + '</b></div></div>'
         + '<div class="sub" style="margin:0 0 8px">Choose how to pay</div><div class="paylist">'
         + opts.map(function(o){ return '<button type="button" class="payopt' + (o.id === sel ? " picked" : "") + (o.dis ? " dis" : "") + '" data-pay="' + o.id + '"' + (o.dis ? " disabled" : "") + '><span class="ic">' + o.ic + '</span><span class="tx"><b>' + esc(o.t) + (o.tag ? '<span class="paytag">' + esc(o.tag) + '</span>' : "") + '</b><small>' + esc(o.d) + '</small></span><span class="rd"></span></button>'; }).join("")
@@ -650,7 +844,6 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
       if ($("useW")) $("useW").onchange = function(){ useW = $("useW").checked; };
       $("payGo").onclick = function(){
         var btn = $("payGo");
-        var pb = { pid: p.id, variantId: v.id, qty: qty, total: total, currency: cy };
         if (sel === "wallet" && walletOk) { placeOrder(pb, "wallet", btn); return; }
         if (sel === "bnpl") { placeOrder(pb, "bnpl", btn); return; }
         if (sel === "binance") { payBinance(pb, useW, btn); return; }
@@ -661,15 +854,18 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     };
     draw();
   }
+  function bought(pb){ if (pb.fromCart) { cart = []; saveCart(); } }
   function placeOrder(pb, pay, btn){
     if (btn) { btn.disabled = true; btn.textContent = "⏳ Processing…"; }
     // One key per confirm: a retry of THIS request returns the same order, never a second one.
-    api("buy", { variantId: pb.variantId, qty: pb.qty, quoteMinor: pb.total, quoteCurrency: pb.currency, idem: idemKey(), pay: pay }).then(function(r){
+    api("buy", { lines: pb.lines, quoteMinor: pb.total, quoteCurrency: pb.currency, idem: idemKey(), pay: pay }).then(function(r){
       if (!r.ok) {
         if (r.reason === "insufficient" && pay === "wallet") { pendingBuy = pb; topupModal(me && pb.currency === me.walletCurrency ? Math.max(100, pb.total - (me.balanceMinor || 0)) : null, "Your wallet balance is too low for this order. Top up — the order is placed automatically after."); return; }
-        toast(r.message); if (btn) { btn.disabled = false; btn.textContent = "Try again"; } if (r.reason === "price_changed") openProduct(pb.pid); return;
+        toast(r.message); if (btn) { btn.disabled = false; btn.textContent = "Try again"; }
+        if (r.reason === "price_changed" || r.reason === "stock") { if (pb.fromCart) { closeModal(); openCart(); } else openProduct(pb.pid); }
+        return;
       }
-      loadMe(); success(r);
+      bought(pb); loadMe(); success(r);
     }).catch(function(e){
       // No answer is not "not bought": the order may still be going through.
       if (!e.status || e.status >= 500 || e.code === "IN_PROGRESS") { if (btn) btn.textContent = "⏳ Still processing — check 📦 Orders"; toast("Check 📦 Orders in a moment before trying again."); return; }
@@ -685,7 +881,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
   }
   function payBinance(pb, useWallet, btn){
     btn.disabled = true; btn.textContent = "⏳ Preparing…";
-    api("checkout/binance", { variantId: pb.variantId, qty: pb.qty, useWallet: !!useWallet }).then(function(r){
+    api("checkout/binance", { lines: pb.lines, useWallet: !!useWallet }).then(function(r){
       if (useWallet) loadMe();
       var h = '<div class="bincard"><p class="sub">Order <b>' + esc(r.orderNumber) + '</b>' + (r.walletUsedMinor ? ' · ' + money(r.walletUsedMinor, r.currency) + ' paid from wallet' : '') + ' · send exactly</p>'
         + '<div class="amt">' + esc(r.amount) + ' ' + esc(r.asset) + '</div>' + copyBtn(r.amount)
@@ -699,7 +895,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
       openModal("🟡 Pay with Binance", h);
       var exp = r.expiresAt ? Date.parse(r.expiresAt) : 0, done = false;
       var finish = function(o){
-        done = true; clearInterval(closeModal._poll); loadMe();
+        done = true; clearInterval(closeModal._poll); bought(pb); loadMe();
         var pend = (o.items || []).filter(function(i){ return !i.fulfilledAt; }).length;
         success({ orderNumber: o.orderNumber, totalMinor: o.totalMinor, currency: o.currency, delivered: o.delivered || [], pendingManual: o.delivered && o.delivered.length ? 0 : pend });
       };

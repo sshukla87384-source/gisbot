@@ -291,6 +291,19 @@ export async function miniAppProfileFull(userId: string, telegramId: bigint | nu
   };
 }
 
+function normalizeLines(variantId: string | Array<{ variantId: string; quantity: number }>, qty: number): Array<{ variantId: string; quantity: number }> {
+  const raw = Array.isArray(variantId) ? variantId : [{ variantId, quantity: qty }];
+  return raw.slice(0, 25).map((l) => ({ variantId: l.variantId, quantity: Math.max(1, Math.min(100_000, Math.round(l.quantity))) }));
+}
+
+/** Every line's variant is active and its product on sale. */
+async function linesAvailable(lines: Array<{ variantId: string }>): Promise<boolean> {
+  const ids = [...new Set(lines.map((l) => l.variantId))];
+  if (!ids.length) return false;
+  const n = await prisma.productVariant.count({ where: { id: { in: ids }, isActive: true, deletedAt: null, product: { status: "ACTIVE", deletedAt: null } } });
+  return n === ids.length;
+}
+
 export type MiniAppBuyResult =
   | { ok: true; orderId: string; orderNumber: string; totalMinor: number; currency: Currency; pendingManual: number; delivered: Array<{ productName: string; variantName: string; values: Array<{ label: string; value: string }> }> }
   | { ok: false; reason: "insufficient" | "stock" | "unavailable" | "first_order_cap" | "daily_limit" | "price_changed" | "error"; message: string; needMinor?: number; currency?: Currency };
@@ -305,23 +318,20 @@ export type MiniAppBuyResult =
  */
 export async function miniAppBuyWithWallet(
   user: { id: string; telegramId: bigint | null; currency: Currency; email?: string | null },
-  variantId: string,
+  /** One variant, or several lines (the website cart). */
+  variantId: string | Array<{ variantId: string; quantity: number }>,
   qty: number,
   quote?: { totalMinor: number; currency: Currency },
   /** rail "bnpl": Pay Later — deliver now, added to the customer's Pay Later balance. */
   opts: { source?: "WEB"; rail?: "wallet" | "bnpl" } = {},
 ): Promise<MiniAppBuyResult> {
-  const quantity = Math.max(1, Math.min(100_000, Math.round(qty)));
+  const direct = normalizeLines(variantId, qty);
   const redis = getRedis();
   const lockKey = `buylock:${user.id}`;
   const locked = await redis.set(lockKey, "1", "EX", 30, "NX").catch(() => "OK");
   if (locked !== "OK") return { ok: false, reason: "error", message: "Your previous purchase is still processing — one moment." };
   try {
-    const variant = await prisma.productVariant.findFirst({
-      where: { id: variantId, isActive: true, deletedAt: null, product: { status: "ACTIVE", deletedAt: null } },
-      select: { id: true },
-    });
-    if (!variant) return { ok: false, reason: "unavailable", message: "That product is no longer available." };
+    if (!(await linesAvailable(direct))) return { ok: false, reason: "unavailable", message: direct.length > 1 ? "Something in your cart is no longer available — please check your cart." : "That product is no longer available." };
     const wallet = await getWallet(user.id);
     const bnpl = opts.rail === "bnpl";
     // Pay Later is priced in the customer's currency, the wallet in its own.
@@ -339,7 +349,7 @@ export async function miniAppBuyWithWallet(
     const maxTotalMinor = quote ? Math.ceil(approx * 1.01) + 1 : undefined;
     let result: CheckoutResult;
     try {
-      const common = { direct: [{ variantId, quantity }], ...(maxTotalMinor !== undefined ? { maxTotalMinor } : {}), ...(opts.source ? { source: opts.source } : {}) };
+      const common = { direct, ...(maxTotalMinor !== undefined ? { maxTotalMinor } : {}), ...(opts.source ? { source: opts.source } : {}) };
       result = bnpl ? await checkoutWithBnpl(user.id, "DIRECT", common) : await checkoutWithWallet(user.id, "DIRECT", common);
     } catch (e) {
       const code = isCoreError(e) ? e.code : "";
@@ -425,18 +435,13 @@ export type WebBinanceResult =
  */
 export async function webBinanceCheckout(
   user: { id: string; currency: Currency },
-  variantId: string,
-  qty: number,
+  lines: Array<{ variantId: string; quantity: number }>,
   useWallet: boolean,
 ): Promise<WebBinanceResult> {
   const { binanceOffered } = await import("./payment-rails.service.js");
   if (!(await binanceOffered())) return { ok: false, reason: "off", message: "Binance Pay is not available right now — please pick another way to pay." };
-  const quantity = Math.max(1, Math.min(100_000, Math.round(qty)));
-  const variant = await prisma.productVariant.findFirst({
-    where: { id: variantId, isActive: true, deletedAt: null, product: { status: "ACTIVE", deletedAt: null } },
-    select: { id: true },
-  });
-  if (!variant) return { ok: false, reason: "unavailable", message: "That product is no longer available." };
+  const direct = normalizeLines(lines, 1);
+  if (!(await linesAvailable(direct))) return { ok: false, reason: "unavailable", message: "That product is no longer available." };
   const redis = getRedis();
   const lockKey = `buylock:${user.id}`;
   const locked = await redis.set(lockKey, "1", "EX", 30, "NX").catch(() => "OK");
@@ -450,7 +455,7 @@ export async function webBinanceCheckout(
     }
     const { createBinanceManualCheckout } = await import("./orders/manual-pay.service.js");
     try {
-      const r = await createBinanceManualCheckout(user.id, { useWallet, currency: "USD", direct: [{ variantId, quantity }], source: "WEB" });
+      const r = await createBinanceManualCheckout(user.id, { useWallet, currency: "USD", direct, source: "WEB" });
       const o = await prisma.order.findUnique({ where: { id: r.orderId }, select: { expiresAt: true } });
       return { ok: true, orderId: r.orderId, orderNumber: r.orderNumber, amount: r.binanceAmount, asset: r.binanceAsset, uid: r.binanceUid, expiresAt: o?.expiresAt?.toISOString() ?? null, walletUsedMinor: r.walletUsedMinor, currency: r.currency };
     } catch (e) {

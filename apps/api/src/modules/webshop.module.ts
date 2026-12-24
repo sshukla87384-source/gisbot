@@ -113,15 +113,25 @@ const loginBody = z.object({
   ref: z.string().max(40).optional(),
 });
 // The quote is required: it is what the order limits and the price guard check.
+const lineSchema = z.object({ variantId: z.string().min(1).max(64), qty: z.number().int().min(1).max(100_000) });
+/** One product (variantId + qty) or a cart (lines). */
+const linesOf = (b: { variantId?: string; qty?: number; lines?: Array<{ variantId: string; qty: number }> }): Array<{ variantId: string; quantity: number }> | null => {
+  const raw = b.lines?.length ? b.lines : b.variantId && b.qty ? [{ variantId: b.variantId, qty: b.qty }] : [];
+  const merged = new Map<string, number>();
+  for (const l of raw) merged.set(l.variantId, Math.min(100_000, (merged.get(l.variantId) ?? 0) + l.qty));
+  const out = [...merged].map(([variantId, quantity]) => ({ variantId, quantity }));
+  return out.length ? out : null;
+};
 const buyBody = z.object({
-  variantId: z.string().min(1).max(64),
-  qty: z.number().int().min(1).max(100_000),
+  variantId: z.string().min(1).max(64).optional(),
+  qty: z.number().int().min(1).max(100_000).optional(),
+  lines: z.array(lineSchema).min(1).max(25).optional(),
   quoteMinor: z.number().int().min(1).max(10_000_000_000),
   quoteCurrency: z.enum(["USD", "INR"]),
   idem: z.string().min(8).max(64).regex(/^[A-Za-z0-9._-]+$/),
   pay: z.enum(["wallet", "bnpl"]).optional(),
 });
-const binanceBody = z.object({ variantId: z.string().min(1).max(64), qty: z.number().int().min(1).max(100_000), useWallet: z.boolean().optional() });
+const binanceBody = z.object({ variantId: z.string().min(1).max(64).optional(), qty: z.number().int().min(1).max(100_000).optional(), lines: z.array(lineSchema).min(1).max(25).optional(), useWallet: z.boolean().optional() });
 const binanceTxnBody = z.object({ orderId: z.string().min(5).max(40), txnId: z.string().min(6).max(64).regex(/^[A-Za-z0-9_-]+$/) });
 const emailBody = z.object({ email: z.string().min(3).max(254) });
 const codeBody = z.object({ email: z.string().min(3).max(254), code: z.string().regex(/^\d{6}$/), ref: z.string().max(40).optional() });
@@ -598,7 +608,8 @@ export class WebShopController {
     await this.requireReseller(user.id);
     await limit(`buy:${user.id}`, 20, 60);
     const b = buyBody.safeParse(body);
-    if (!b.success) throw new ApiError(400, "VALIDATION", "Bad request — please reload the page.");
+    const lines = b.success ? linesOf(b.data) : null;
+    if (!b.success || !lines) throw new ApiError(400, "VALIDATION", "Bad request — please reload the page.");
     // Idempotent per click: a retried request gets the first result back (or
     // "still processing"), never a second order.
     const redis = getRedis();
@@ -611,7 +622,7 @@ export class WebShopController {
     }
     const quote = { totalMinor: b.data.quoteMinor, currency: b.data.quoteCurrency as Currency };
     try {
-      const r = await miniAppBuyWithWallet({ id: user.id, telegramId: user.telegramId, currency: user.currency, email: user.email }, b.data.variantId, b.data.qty, quote, { source: "WEB", rail: b.data.pay === "bnpl" ? "bnpl" : "wallet" });
+      const r = await miniAppBuyWithWallet({ id: user.id, telegramId: user.telegramId, currency: user.currency, email: user.email }, lines, 1, quote, { source: "WEB", rail: b.data.pay === "bnpl" ? "bnpl" : "wallet" });
       // A refusal (balance, stock, price change) frees the key so the same click can be retried.
       if (r.ok) await redis.set(idemKey, JSON.stringify(r), "EX", 900).catch(() => undefined);
       else await redis.del(idemKey).catch(() => undefined);
@@ -635,8 +646,9 @@ export class WebShopController {
     await this.requireReseller(user.id);
     await limit(`binco:${user.id}`, 8, 600);
     const b = binanceBody.safeParse(body);
-    if (!b.success) throw new ApiError(400, "VALIDATION", "Bad request — please reload the page.");
-    const r = await webBinanceCheckout({ id: user.id, currency: user.currency }, b.data.variantId, b.data.qty, b.data.useWallet === true);
+    const lines = b.success ? linesOf(b.data) : null;
+    if (!b.success || !lines) throw new ApiError(400, "VALIDATION", "Bad request — please reload the page.");
+    const r = await webBinanceCheckout({ id: user.id, currency: user.currency }, lines, b.data.useWallet === true);
     if (!r.ok) throw new ApiError(400, r.reason.toUpperCase(), r.message);
     const info = await binanceWebInfo();
     return { ...r, link: info.link, qr: info.qr };
