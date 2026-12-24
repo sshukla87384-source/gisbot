@@ -7,15 +7,18 @@
  * owner should read it and adjust anything that doesn't match how the shop
  * actually works (it is not legal advice).
  */
+import { FONT_CSP, FONT_LINKS, SITE_CSS, icon } from "./ui.kit.js";
+
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-export const INFO_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+export const INFO_CSP = `default-src 'none'; ${FONT_CSP}; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`;
 
 export const INFO_SLUGS = ["about", "contact", "privacy", "terms", "refund-policy"] as const;
 export type InfoSlug = (typeof INFO_SLUGS)[number];
 
 interface Ctx { store: string; bot: string | null; customerSite: string; domain: string | null; updated: string }
 
+/** One shared layout — the same design system as the store (tokens, fonts and icons from ui.kit). */
 function layout(c: Ctx, slug: InfoSlug, title: string, description: string, body: string): string {
   const s = esc(c.store);
   const canonical = c.domain ? `https://${c.domain}/${slug}` : "";
@@ -24,43 +27,45 @@ function layout(c: Ctx, slug: InfoSlug, title: string, description: string, body
     .map(([k, l]) => `<a href="/${k}"${k === slug ? ' class="on"' : ""}>${l}</a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta name="theme-color" content="#0A0C11"/>
 <title>${esc(title)} — ${s}</title>
 <meta name="description" content="${esc(description)}"/>
 ${canonical ? `<link rel="canonical" href="${canonical}"/>` : ""}
 <meta property="og:title" content="${esc(title)} — ${s}"/><meta property="og:description" content="${esc(description)}"/><meta property="og:type" content="website"/>
 ${canonical ? `<meta property="og:url" content="${canonical}"/>` : ""}
-<style>
-:root{--bg:#070b16;--card:rgba(255,255,255,.05);--line:rgba(255,255,255,.10);--txt:#eef2ff;--mut:#a3acc9;--a:#7c5cff;--b:#22d3ee}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:var(--bg);color:var(--txt);line-height:1.7}
-body:before{content:"";position:fixed;inset:-20%;background:radial-gradient(40% 35% at 15% 10%,rgba(124,92,255,.28),transparent 60%),radial-gradient(35% 30% at 90% 20%,rgba(34,211,238,.18),transparent 60%);z-index:-1}
-a{color:#a5b4fc}
-.wrap{max-width:860px;margin:0 auto;padding:0 20px}
-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:20px 0}
-.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;color:var(--txt);text-decoration:none}
-.logo i{width:32px;height:32px;border-radius:9px;background:linear-gradient(135deg,var(--a),var(--b));display:grid;place-items:center;font-style:normal}
-nav{display:flex;gap:6px;flex-wrap:wrap}
-nav a{color:var(--mut);text-decoration:none;font-size:14px;padding:6px 10px;border-radius:999px}
-nav a.on,nav a:hover{background:var(--card);color:var(--txt)}
-main{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:30px;margin:10px 0 30px}
-h1{font-size:32px;line-height:1.2;margin-bottom:6px}
-.upd{color:var(--mut);font-size:13px;margin-bottom:22px}
-h2{font-size:19px;margin:24px 0 6px}
-p,li{color:#d6dcf2;font-size:15.5px}
-ul{padding-left:20px;margin:6px 0}
-.cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
-.btn{display:inline-block;padding:11px 16px;border-radius:12px;background:linear-gradient(135deg,var(--a),#5b8cff);color:#fff;font-weight:700;text-decoration:none;font-size:15px;border:0;cursor:pointer}
-.btn.s{background:rgba(255,255,255,.08);border:1px solid var(--line)}
-label{display:block;font-size:14px;color:var(--mut);margin:12px 0 4px}
-input,textarea{width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--txt);font:inherit}
-textarea{min-height:130px;resize:vertical}
-#msg{margin-top:12px;font-size:15px}
-footer{color:var(--mut);font-size:13px;padding:0 0 34px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
-footer a{color:var(--mut)}
-</style></head><body><div class="wrap">
-<header><a class="logo" href="/"><i>💎</i>${s}</a><nav>${nav}</nav></header>
-<main><h1>${esc(title)}</h1><div class="upd">Last updated: ${esc(c.updated)}</div>${body}</main>
-<footer><span>© ${new Date().getFullYear()} ${s}</span><span><a href="/">Home</a> · <a href="/re-sellers">Reseller store</a> · <a href="/api/v1/developer">API</a> · Customers: <a href="${esc(c.customerSite)}">${custHost}</a></span></footer>
+${FONT_LINKS}
+<style>${SITE_CSS}
+.wrap{max-width:860px}
+.top .wrap{max-width:1120px}
+.nav a{display:inline-block}
+.sub-nav{display:flex;gap:6px;overflow-x:auto;padding:20px 0 0;scrollbar-width:none}
+.sub-nav::-webkit-scrollbar{display:none}
+.sub-nav a{flex:none;padding:7px 13px;border-radius:999px;border:1px solid var(--line2);color:var(--tx2);font-size:13.5px;font-weight:500;transition:color .15s,border-color .15s}
+.sub-nav a:hover{color:var(--tx);border-color:rgba(255,255,255,.22)}
+.sub-nav a.on{background:var(--tx);border-color:var(--tx);color:#0B0D12;font-weight:600}
+.doc{margin:22px 0 0;padding:36px;border-radius:20px;background:var(--card);border:1px solid var(--line)}
+.doc h1{font:800 32px/1.15 var(--display);letter-spacing:-.03em}
+.upd{margin:8px 0 26px;padding-bottom:22px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mut)}
+.doc h2{font:700 18px/1.3 var(--display);margin:28px 0 8px}
+.doc p,.doc li{font-size:15.5px;line-height:1.7;color:var(--tx2)}
+.doc p{margin:0 0 12px}
+.doc b{color:var(--tx);font-weight:600}
+.doc ul{margin:6px 0 12px;padding-left:20px}
+.doc li{margin:4px 0}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.doc label{display:block;margin:14px 0 6px;font-size:12.5px;font-weight:500;color:var(--tx2)}
+.doc input,.doc textarea{display:block;width:100%;height:44px;padding:0 14px;border-radius:10px;background:var(--bg2);border:1px solid var(--line2);color:var(--tx);font-size:15px;outline:0;transition:border-color .15s,box-shadow .15s}
+.doc textarea{height:auto;min-height:140px;padding:12px 14px;resize:vertical;line-height:1.5}
+.doc input:focus,.doc textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+#msg{margin-top:12px;min-height:20px;font-size:14px;color:var(--tx2)}
+#msg.ok{color:var(--ok)}#msg.err{color:var(--bad)}
+@media (max-width:720px){.doc{padding:24px 20px;border-radius:16px}.doc h1{font-size:26px}}
+</style></head><body>
+<header class="top"><div class="wrap"><a class="logo" href="/"><i>${icon("bag")}</i>${s}</a><nav class="nav"><a href="/">Home</a><a href="/re-sellers">Store</a><a class="btn sm" href="${esc(c.customerSite)}" rel="noopener">Shop now${icon("arrow-right")}</a></nav></div></header>
+<div class="wrap">
+<nav class="sub-nav" aria-label="Pages">${nav}</nav>
+<main class="doc"><h1>${esc(title)}</h1><div class="upd">Last updated: ${esc(c.updated)}</div>${body}</main>
+<footer class="foot"><span>© ${new Date().getFullYear()} ${s}. All rights reserved.</span><nav><a href="/">Home</a><a href="/re-sellers">Business store</a><a href="/api/v1/developer">API</a><a href="${esc(c.customerSite)}" rel="noopener">${custHost}</a></nav></footer>
 </div></body></html>`;
 }
 
@@ -84,7 +89,7 @@ export function infoPage(slug: InfoSlug, c: Ctx): string {
 </ul>
 <h2>Where to shop</h2>
 <p>Shop at <a href="${cust}">${custHost}</a> or in our Telegram bot. Buying in bulk or for your own shop? Our <a href="/re-sellers">business store</a> and API are for you.</p>
-<div class="cta"><a class="btn" href="${cust}">Shop now</a><a class="btn s" href="/contact">Contact us</a></div>`);
+<div class="cta"><a class="btn" href="${cust}">Shop now</a><a class="btn ghost" href="/contact">Contact us</a></div>`);
 
     case "contact":
       return layout(c, slug, "Contact us", `Get in touch with ${c.store}: Telegram support or the contact form. We usually reply within a few hours.`, `
@@ -110,8 +115,8 @@ ${bot ? `<div class="cta"><a class="btn" href="https://t.me/${bot}">Message us o
     b.disabled=true;b.textContent="Sending…";
     fetch("/api/v1/shop/contact",{method:"POST",headers:{"Content-Type":"application/json","X-Shop":"1"},body:JSON.stringify(body)})
       .then(function(r){return r.json().then(function(j){return {ok:r.ok,j:j};});})
-      .then(function(x){ if(x.ok){f.reset();m.textContent="✅ Thanks — your message reached our team. We'll reply by email.";} else {m.textContent="⚠️ "+((x.j&&x.j.error&&x.j.error.message)||"Couldn't send — please try Telegram.");} })
-      .catch(function(){m.textContent="⚠️ Couldn't send — please try Telegram.";})
+      .then(function(x){ if(x.ok){f.reset();m.className="ok";m.textContent="Thanks — your message reached our team. We'll reply by email.";} else {m.className="err";m.textContent=""+((x.j&&x.j.error&&x.j.error.message)||"Couldn't send — please try Telegram.");} })
+      .catch(function(){m.className="err";m.textContent="Couldn't send — please try Telegram.";})
       .then(function(){b.disabled=false;b.textContent="Send message";});
   });
 })();

@@ -83,7 +83,7 @@ header.top{position:sticky;top:0;z-index:20;background:rgba(10,12,17,.82);backdr
 .logo{display:flex;align-items:center;gap:10px;font:800 17px/1 var(--display);letter-spacing:-.02em;color:var(--tx);cursor:pointer;white-space:nowrap;margin-right:8px}
 .logo i{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-style:normal;background:var(--acc);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),0 6px 16px -6px rgba(124,92,255,.8)}
 .logo i .i{width:17px;height:17px;stroke-width:2}
-.search{flex:1;max-width:460px;display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);color:var(--mut);cursor:text;transition:border-color .15s,box-shadow .15s}
+.search{flex:1;min-width:0;max-width:460px;display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:10px;background:var(--card);border:1px solid var(--line);color:var(--mut);cursor:text;transition:border-color .15s,box-shadow .15s}
 .search:focus-within{border-color:var(--acc-line);box-shadow:0 0 0 3px var(--acc-soft)}
 .search .i{width:16px;height:16px}
 .search input{flex:1;min-width:0;background:none;border:0;outline:0;color:var(--tx);font-size:14px}
@@ -552,6 +552,8 @@ input[type=checkbox]{accent-color:var(--acc);width:16px;height:16px}
   .trend{display:none}
   .feat,.why{grid-template-columns:repeat(2,1fr)}
   .nav a{padding:8px 9px}
+  .search kbd{display:none}
+  .logo{margin-right:0}
 }
 @media (max-width:820px){
   body{padding-bottom:calc(104px + env(safe-area-inset-bottom))}

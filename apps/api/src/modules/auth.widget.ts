@@ -9,49 +9,59 @@
  *
  * Talks only to /api/v1/shop/* (same origin, X-Shop header). No external
  * scripts; the script below has no backslashes (it sits in a TS template).
+ * Styling uses the design tokens from ui.kit (SITE_CSS must be on the page).
  */
+import { FONT_LINKS, GOOGLE_G, SITE_CSS, icon } from "./ui.kit.js";
+
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export const AUTH_CSS = `
-.aw{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.1);border-radius:22px;padding:24px;max-width:560px;margin:0 auto;text-align:left}
-.aw .tabs{display:flex;gap:6px;background:rgba(0,0,0,.25);padding:5px;border-radius:14px;margin-bottom:18px}
-.aw .tabs button{flex:1;border:0;background:transparent;color:#9aa3c3;font:inherit;font-weight:700;padding:10px;border-radius:10px;cursor:pointer}
-.aw .tabs button.on{background:linear-gradient(135deg,#8b5cf6,#6366f1);color:#fff}
-.aw label{display:block;font-size:13px;color:#9aa3c3;margin:12px 0 4px}
-.aw input,.aw select{width:100%;padding:12px 13px;border-radius:11px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.28);color:#f1f4ff;font:inherit;font-size:15px}
-.aw .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.aw .go{width:100%;margin-top:16px;border:0;cursor:pointer;padding:13px;border-radius:12px;font:inherit;font-weight:800;font-size:16px;color:#fff;background:linear-gradient(135deg,#8b5cf6,#6366f1)}
-.aw .go:disabled{opacity:.6;cursor:default}
+.aw{background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:24px;max-width:540px;margin:0 auto;text-align:left;box-shadow:0 30px 70px -30px rgba(0,0,0,.8)}
+.aw .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:6px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
+.aw .tabs button{height:38px;border:0;border-radius:9px;background:none;color:var(--tx2);font:600 14px var(--font);cursor:pointer;transition:color .15s,background .15s}
+.aw .tabs button:hover{color:var(--tx)}
+.aw .tabs button.on{background:var(--card3);color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06)}
+.aw label{display:block;margin:14px 0 6px;font-size:12.5px;font-weight:500;color:var(--tx2)}
+.aw input,.aw select{display:block;width:100%;height:44px;padding:0 14px;border-radius:10px;background:var(--bg2);border:1px solid var(--line2);color:var(--tx);font-size:15px;outline:0;transition:border-color .15s,box-shadow .15s}
+.aw input:focus,.aw select:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
+.aw input::placeholder{color:var(--mut)}
+.aw select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237E869C' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:15px}
+.aw .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.aw .go{margin-top:18px}
 .aw .alt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.aw .alt a{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#f1f4ff;font-weight:700;font-size:14px;text-decoration:none}
-.aw .or{display:flex;align-items:center;gap:10px;color:#6b7393;font-size:12px;margin:16px 0 4px}
-.aw .or:before,.aw .or:after{content:"";flex:1;height:1px;background:rgba(255,255,255,.1)}
-.aw .msg{margin-top:12px;font-size:14px;min-height:20px}
-.aw .msg.err{color:#fca5a5}.aw .msg.ok{color:#86efac}
-.aw .chk{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13px;color:#9aa3c3}
-.aw .chk input{width:auto;margin-top:3px}
+.aw .alt a{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:8px 12px;border-radius:10px;font-weight:600;font-size:14px;transition:background .15s,filter .15s}
+.aw .alt a.g{background:#fff;color:#1F1F1F}.aw .alt a.g:hover{background:#F2F3F5}
+.aw .alt a.t{background:#229ED9;color:#fff}.aw .alt a.t:hover{filter:brightness(1.08)}
+.aw .alt a:only-child{grid-column:1/-1}
+.aw .or{display:flex;align-items:center;gap:12px;margin:18px 0 2px;font-size:12px;color:var(--mut)}
+.aw .or:before,.aw .or:after{content:"";flex:1;height:1px;background:var(--line)}
+.aw .msg{margin-top:12px;min-height:20px;font-size:13.5px;line-height:1.5}
+.aw .msg.err{color:var(--bad)}.aw .msg.ok{color:var(--ok)}
+.aw .chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:13px;font-weight:400;color:var(--tx2)}
+.aw .chk input{width:16px;height:16px;margin-top:2px;padding:0;accent-color:var(--acc)}
 .aw .hide{display:none}
-.aw .note{font-size:13px;color:#9aa3c3;margin-top:10px}
-@media (max-width:560px){.aw .row2,.aw .alt{grid-template-columns:1fr}}
+.aw .note{margin-top:12px;font-size:13px;color:var(--mut);text-align:center}
+.aw #awCode{letter-spacing:8px;text-align:center;font-size:20px;font-weight:600}
+@media (max-width:560px){.aw{padding:18px}.aw .row2,.aw .alt{grid-template-columns:1fr}}
 `;
 
 export function authWidget(mode: "login" | "signup", opts: { bot: string | null; google: boolean; email: boolean }): string {
   const bot = opts.bot ? esc(opts.bot.replace(/^@/, "")) : null;
-  const alt = `${opts.google ? `<a href="/api/v1/shop/auth/google?ret=/re-sellers">🔵 Google</a>` : ""}${bot ? `<a href="/re-sellers#login">✈️ Telegram</a>` : ""}`;
+  const alt = `${opts.google ? `<a class="g" href="/api/v1/shop/auth/google?ret=/re-sellers">${GOOGLE_G}Google</a>` : ""}${bot ? `<a class="t" href="/re-sellers#login">${icon("send")}Telegram</a>` : ""}`;
   return `<div class="aw" id="aw" data-mode="${mode}">
   <div class="tabs"><button type="button" data-t="login"${mode === "login" ? ' class="on"' : ""}>Log in</button><button type="button" data-t="signup"${mode === "signup" ? ' class="on"' : ""}>Sign up</button></div>
   ${opts.email ? `
   <div id="awSign" class="${mode === "signup" ? "" : "hide"}">
-    <div class="row2"><div><label>Your name *</label><input id="awName" maxlength="80" autocomplete="name"></div><div><label>Business / shop name</label><input id="awBiz" maxlength="120" autocomplete="organization"></div></div>
-    <label>Where do you sell? *</label><input id="awCh" maxlength="300" placeholder="Telegram channel, website, Instagram, WhatsApp…">
-    <label>Links</label><input id="awLinks" maxlength="600" placeholder="https://t.me/yourchannel">
-    <div class="row2"><div><label>Monthly purchases</label><select id="awVol"><option value="">Choose…</option><option>Under $100</option><option>$100 – $500</option><option>$500 – $2,000</option><option>$2,000+</option></select></div><div><label>Country</label><input id="awCo" maxlength="60" autocomplete="country-name"></div></div>
-    <div class="row2"><div><label>Telegram / phone</label><input id="awCt" maxlength="120" placeholder="@username"></div><div><label>Invite code</label><input id="awInv" maxlength="24" placeholder="optional"></div></div>
+    <div class="row2"><div><label for="awName">Your name *</label><input id="awName" maxlength="80" autocomplete="name"></div><div><label for="awBiz">Business / shop name</label><input id="awBiz" maxlength="120" autocomplete="organization"></div></div>
+    <label for="awCh">Where do you sell? *</label><input id="awCh" maxlength="300" placeholder="Telegram channel, website, Instagram, WhatsApp…">
+    <label for="awLinks">Links</label><input id="awLinks" maxlength="600" placeholder="https://t.me/yourchannel">
+    <div class="row2"><div><label for="awVol">Monthly purchases</label><select id="awVol"><option value="">Choose…</option><option>Under $100</option><option>$100 – $500</option><option>$500 – $2,000</option><option>$2,000+</option></select></div><div><label for="awCo">Country</label><input id="awCo" maxlength="60" autocomplete="country-name"></div></div>
+    <div class="row2"><div><label for="awCt">Telegram / phone</label><input id="awCt" maxlength="120" placeholder="@username"></div><div><label for="awInv">Invite code</label><input id="awInv" maxlength="24" placeholder="Optional"></div></div>
   </div>
-  <label>Email *</label><input id="awEmail" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com">
-  <div id="awCodeBox" class="hide"><label>6-digit code from your email</label><input id="awCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456" style="letter-spacing:6px;text-align:center;font-size:20px"></div>
+  <label for="awEmail">Email *</label><input id="awEmail" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com">
+  <div id="awCodeBox" class="hide"><label for="awCode">6-digit code from your email</label><input id="awCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></div>
   <label class="chk ${mode === "signup" ? "" : "hide"}" id="awAgreeRow"><input type="checkbox" id="awAgree"> <span>I agree to the <a href="/terms" target="_blank">Terms</a> and <a href="/refund-policy" target="_blank">Refund Policy</a>.</span></label>
-  <button class="go" id="awGo" type="button">${mode === "signup" ? "Create account" : "Send login code"}</button>
+  <button class="btn lg block go" id="awGo" type="button">${mode === "signup" ? "Create account" : "Send login code"}</button>
   <div class="msg" id="awMsg" role="status"></div>
   ` : `<p class="note">Email login is being set up — please use Google or Telegram for now.</p>`}
   ${alt ? `<div class="or">or continue with</div><div class="alt">${alt}</div>` : ""}
@@ -100,7 +110,7 @@ export const AUTH_SCRIPT = `<script>
       go.disabled = true; go.textContent = "Sending code…";
       api("auth/email/start", { email: email }).then(function(){
         step = 2; $("awCodeBox").className = ""; $("awCode").focus();
-        go.disabled = false; go.textContent = mode === "signup" ? "Verify & create account" : "Log in";
+        go.disabled = false; go.textContent = mode === "signup" ? "Verify and create account" : "Log in";
         msg("We sent a 6-digit code to " + email + " — check your inbox (and spam).", true);
       }).catch(function(e){ msg(e.message); go.disabled = false; go.textContent = mode === "signup" ? "Create account" : "Send login code"; });
       return;
@@ -111,11 +121,11 @@ export const AUTH_SCRIPT = `<script>
     var ref = null; try { ref = localStorage.getItem("ref"); } catch (e) {}
     var body = { email: email, code: code }; if (ref) body.ref = ref;
     api("auth/email/verify", body).then(function(){
-      if (mode !== "signup") { done("✅ Logged in — taking you to your account…"); return; }
+      if (mode !== "signup") { done("Logged in — taking you to your account…"); return; }
       return api("reseller/apply", details()).then(function(r){
-        done(r && r.status === "approved" ? "🎉 Account created and approved — welcome!" : "✅ Account created! Your business application is with our team — we'll notify you by email.");
+        done(r && r.status === "approved" ? "Account created and approved — welcome!" : "Account created. Your business application is with our team — we'll notify you by email.");
       });
-    }).catch(function(e){ msg(e.message); go.disabled = false; go.textContent = mode === "signup" ? "Verify & create account" : "Log in"; });
+    }).catch(function(e){ msg(e.message); go.disabled = false; go.textContent = mode === "signup" ? "Verify and create account" : "Log in"; });
   };
   if ($("awCode")) $("awCode").oninput = function(){ if (($("awCode").value || "").replace(/[^0-9]/g, "").length === 6 && step === 2) go.click(); };
 })();
@@ -126,23 +136,22 @@ export function authPage(mode: "login" | "signup", store: string, opts: { bot: s
   const s = esc(store);
   const title = mode === "signup" ? "Create your account" : "Log in";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>${title} — ${s}</title><meta name="robots" content="noindex"/>
-<style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;background:#06080f;color:#f1f4ff;min-height:100vh;line-height:1.55}
-body:before{content:"";position:fixed;inset:-25%;z-index:-1;background:radial-gradient(38% 32% at 18% 12%,rgba(139,92,246,.30),transparent 60%),radial-gradient(32% 28% at 85% 18%,rgba(34,211,238,.20),transparent 60%)}
-a{color:#a5b4fc}
-.top{max-width:1080px;margin:0 auto;padding:22px;display:flex;justify-content:space-between;align-items:center}
-.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;color:#f1f4ff;text-decoration:none}
-.logo i{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#8b5cf6,#22d3ee);display:grid;place-items:center;font-style:normal}
-main{padding:20px 22px 60px}
-h1{text-align:center;font-size:30px;margin-bottom:6px}
-.sub{text-align:center;color:#9aa3c3;margin-bottom:22px}
+<title>${title} — ${s}</title><meta name="robots" content="noindex"/><meta name="theme-color" content="#0A0C11"/>
+${FONT_LINKS}
+<style>${SITE_CSS}
+main{padding:44px 0 72px}
+.ah{text-align:center;margin-bottom:26px}
+.ah h1{font:800 30px/1.15 var(--display);letter-spacing:-.03em}
+.ah p{margin-top:8px;color:var(--tx2)}
+.perks{display:flex;justify-content:center;flex-wrap:wrap;gap:10px 22px;margin-top:22px;font-size:13px;color:var(--tx2)}
+.perks span{display:inline-flex;align-items:center;gap:7px}
+.perks .i{width:15px;height:15px;color:var(--ok)}
 ${AUTH_CSS}
 </style></head><body>
-<div class="top"><a class="logo" href="/"><i>💎</i>${s}</a><a href="/re-sellers">Browse the store →</a></div>
-<main><h1 id="awH">${title}</h1><p class="sub" id="awSub">${mode === "signup" ? "A business account gives you volume prices, a wallet and API access." : "Welcome back! We'll email you a one-time code — no password needed."}</p>
+<header class="top"><div class="wrap"><a class="logo" href="/"><i>${icon("bag")}</i>${s}</a><nav class="nav"><a class="btn ghost sm" href="/re-sellers">Browse the store${icon("arrow-right")}</a></nav></div></header>
+<main class="wrap"><div class="ah"><h1 id="awH">${title}</h1><p id="awSub">${mode === "signup" ? "A business account gives you volume prices, a wallet and API access." : "Welcome back! We'll email you a one-time code — no password needed."}</p></div>
 ${authWidget(mode, opts)}
+<div class="perks"><span>${icon("check")}No password to remember</span><span>${icon("check")}One account for website and Telegram</span><span>${icon("check")}Secure one-time codes</span></div>
 </main>
 ${AUTH_SCRIPT}
 </body></html>`;
