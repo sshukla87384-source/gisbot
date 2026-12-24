@@ -16,6 +16,7 @@ import { ApiKeysModule } from "./modules/apikeys.module.js";
 import { MiniAppModule } from "./modules/miniapp.module.js";
 import { WebShopModule } from "./modules/webshop.module.js";
 import { FeaturesModule } from "./modules/features.module.js";
+import { AdminConsoleModule } from "./modules/console.module.js";
 import { InventoryModule } from "./modules/inventory.module.js";
 import { OrdersModule } from "./modules/orders.module.js";
 import { PlatformModule } from "./modules/platform.module.js";
@@ -41,6 +42,7 @@ import { WalletsModule } from "./modules/wallets.module.js";
     MiniAppModule,
     WebShopModule,
     FeaturesModule,
+    AdminConsoleModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

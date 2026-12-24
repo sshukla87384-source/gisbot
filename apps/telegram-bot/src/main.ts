@@ -5,6 +5,7 @@ import { getRedis, getCustomEmojiRegistry, primeFxRate, getPromoFlags, rememberB
 import { webhookCallback } from "grammy";
 import { createBot } from "./bot.js";
 import { setDynamicEmojis } from "./emoji.js";
+import { consoleKeyOk, runAdminConsole } from "./console.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -50,6 +51,31 @@ async function main(): Promise<void> {
             res.writeHead(500);
             res.end();
           }
+        });
+        return;
+      }
+      // 🖥 Web admin console (called by the API over the private network only).
+      if (req.method === "POST" && req.url === "/internal/admin-console") {
+        const key = String(req.headers["x-console-key"] ?? "");
+        if (!consoleKeyOk(key)) { res.writeHead(403); res.end(); return; }
+        let body = "";
+        req.setEncoding("utf8");
+        req.on("data", (c: string) => { body += c; if (body.length > 65_536) req.destroy(); });
+        req.on("end", () => {
+          void (async () => {
+            let input: { panelUserId?: string; kind?: string; data?: string; text?: string; messageId?: number };
+            try { input = JSON.parse(body) as typeof input; } catch { res.writeHead(400); res.end(); return; }
+            const kind = input.kind === "callback" || input.kind === "text" ? input.kind : "open";
+            if (!input.panelUserId || !/^[A-Za-z0-9_-]{1,64}$/.test(input.panelUserId)) { res.writeHead(400); res.end(); return; }
+            const r = await runAdminConsole(bot, {
+              panelUserId: input.panelUserId, kind,
+              ...(typeof input.data === "string" ? { data: input.data.slice(0, 64) } : {}),
+              ...(typeof input.text === "string" ? { text: input.text } : {}),
+              ...(Number.isInteger(input.messageId) ? { messageId: input.messageId as number } : {}),
+            });
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify(r));
+          })().catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } });
         });
         return;
       }

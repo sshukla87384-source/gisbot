@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3, Boxes, ClipboardList, FileClock, LayoutDashboard, LogOut, Package,
-  Settings, Ticket, Users, Wallet, BadgePercent, Megaphone, KeyRound, SlidersHorizontal,
+  Settings, Ticket, Users, Wallet, BadgePercent, Megaphone, KeyRound, SlidersHorizontal, Bot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { api } from "@/lib/api";
@@ -11,6 +11,7 @@ import { authStore } from "@/lib/auth-store";
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/console", label: "Bot admin (full)", icon: Bot },
   { href: "/orders", label: "Orders", icon: ClipboardList },
   { href: "/manual-queue", label: "Manual Queue", icon: FileClock },
   { href: "/categories", label: "Categories", icon: Boxes },
