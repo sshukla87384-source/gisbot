@@ -376,6 +376,33 @@ footer{padding:40px 0 16px}
 .tab.on svg{transform:translateY(-1px) scale(1.06)}
 .tab .badge{top:3px;right:calc(50% - 22px);min-width:18px;height:18px;font-size:10px;border:2px solid rgba(14,14,28,.9)}
 @media (max-width:820px){body{padding-bottom:calc(104px + env(safe-area-inset-bottom))}.me .mn{display:none}.me{max-width:none}}
+
+/* ───── Mobile bottom bar v3: premium dock with raised cart ───── */
+@media (max-width:820px){
+  .tabs{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));align-items:flex-end;padding:7px 6px 6px;gap:0;border-radius:30px;overflow:visible;
+    background:linear-gradient(180deg,rgba(28,24,52,.86),rgba(12,12,26,.92));backdrop-filter:blur(24px) saturate(190%);-webkit-backdrop-filter:blur(24px) saturate(190%);
+    border:1px solid rgba(255,255,255,.10);box-shadow:0 26px 60px -14px rgba(0,0,0,.9),0 0 0 1px rgba(139,92,246,.10),inset 0 1px 0 rgba(255,255,255,.08);transition:transform .35s cubic-bezier(.2,.9,.3,1.2),opacity .25s}
+  .tabs:before{content:"";position:absolute;left:18%;right:18%;top:-1px;height:1px;background:linear-gradient(90deg,transparent,rgba(196,181,253,.8),rgba(103,232,249,.8),transparent)}
+  .tabs.hide{transform:translateY(140%);opacity:0}
+  .tab{flex:1;padding:4px 0 3px;border-radius:0;background:none!important;box-shadow:none!important;color:#7f84a8;font-size:10.5px;gap:4px}
+  .tab span{width:46px;height:32px;border-radius:16px;transition:background .25s,transform .25s}
+  .tab svg{width:22px;height:22px}
+  .tab.on{color:#fff}
+  .tab.on span{background:linear-gradient(135deg,rgba(139,92,246,.38),rgba(34,211,238,.22));box-shadow:inset 0 0 0 1px rgba(196,181,253,.28),0 6px 18px -6px rgba(139,92,246,.9)}
+  .tab.on svg{transform:none;filter:drop-shadow(0 0 6px rgba(196,181,253,.8))}
+  .tab.on:after{content:"";position:absolute;bottom:-3px;width:5px;height:5px;border-radius:50%;background:#a5f3fc;box-shadow:0 0 10px #22d3ee}
+  /* raised centre cart */
+  .tab.fab{color:#d6d3f5}
+  .tab.fab span{width:60px;height:60px;margin-top:-30px;border-radius:50%;background:linear-gradient(135deg,#a855f7,#6366f1 55%,#22d3ee);box-shadow:0 14px 30px -8px rgba(139,92,246,.95),0 0 0 5px rgba(12,12,26,.95),inset 0 1px 0 rgba(255,255,255,.35)}
+  .tab.fab svg{width:26px;height:26px;color:#fff;filter:drop-shadow(0 2px 4px rgba(0,0,0,.35))}
+  .tab.fab span:before{content:"";position:absolute;width:60px;height:60px;border-radius:50%;animation:fabpulse 2.6s ease-out infinite;box-shadow:0 0 0 0 rgba(168,85,247,.55);pointer-events:none}
+  @keyframes fabpulse{0%{box-shadow:0 0 0 0 rgba(168,85,247,.5)}70%{box-shadow:0 0 0 14px rgba(168,85,247,0)}100%{box-shadow:0 0 0 0 rgba(168,85,247,0)}}
+  .tab.fab.on span{background:linear-gradient(135deg,#c084fc,#818cf8 55%,#67e8f9)}
+  .tab.fab.on:after{display:none}
+  .tab.fab .badge{top:-34px;right:calc(50% - 34px);border-color:#14142a}
+  .tab.pop span{animation:tabpop .35s ease}
+  @keyframes tabpop{40%{transform:scale(.86)}75%{transform:scale(1.08)}}
+}
 </style>
 </head>
 <body>
@@ -448,8 +475,8 @@ footer{padding:40px 0 16px}
 
 <nav class="tabs" id="tabs">
   <div class="tab on" data-go="shop"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg></span>Shop</div>
-  <div class="tab" data-go="cart"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/></svg></span>Cart<i class="badge" id="cartN2">0</i></div>
   <div class="tab" data-go="orders"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></span>Orders</div>
+  <div class="tab fab" data-go="cart"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/></svg></span>Cart<i class="badge" id="cartN2">0</i></div>
   <div class="tab" data-go="wallet"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18"/><path d="M16 15h2"/><path d="M6 6l9-3 1.5 3"/></svg></span>Wallet</div>
   <div class="tab" data-go="account"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Account</div>
 </nav>
@@ -893,6 +920,20 @@ footer{padding:40px 0 16px}
     checkout([line], false);
   }
   cartBadge();
+  // Phone dock: tucks away while scrolling down, comes back on the way up; a little pop on tap.
+  (function(){
+    var bar = $("tabs"), last = window.scrollY || 0, tick = false;
+    if (!bar) return;
+    window.addEventListener("scroll", function(){
+      if (tick) return; tick = true;
+      requestAnimationFrame(function(){
+        var y = window.scrollY || 0, d = y - last;
+        if (y < 80 || d < -6) bar.classList.remove("hide"); else if (d > 8) bar.classList.add("hide");
+        last = y; tick = false;
+      });
+    }, { passive: true });
+    Array.prototype.forEach.call(bar.querySelectorAll(".tab"), function(t){ t.addEventListener("click", function(){ t.classList.remove("pop"); void t.offsetWidth; t.classList.add("pop"); }); });
+  })();
 
   // ── checkout: confirm the order, then choose how to pay ──
   // Nothing is ever charged on the first tap: the buyer sees the order and
