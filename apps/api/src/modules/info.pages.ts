@@ -27,7 +27,7 @@ function layout(c: Ctx, slug: InfoSlug, title: string, description: string, body
     .map(([k, l]) => `<a href="/${k}"${k === slug ? ' class="on"' : ""}>${l}</a>`).join("");
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<meta name="theme-color" content="#0A0C11"/>
+<meta name="theme-color" content="#F4F6F1"/>
 <title>${esc(title)} — ${s}</title>
 <meta name="description" content="${esc(description)}"/>
 ${canonical ? `<link rel="canonical" href="${canonical}"/>` : ""}
@@ -35,38 +35,40 @@ ${canonical ? `<link rel="canonical" href="${canonical}"/>` : ""}
 ${canonical ? `<meta property="og:url" content="${canonical}"/>` : ""}
 ${FONT_LINKS}
 <style>${SITE_CSS}
-.wrap{max-width:860px}
-.top .wrap{max-width:1120px}
-.nav a{display:inline-block}
-.sub-nav{display:flex;gap:6px;overflow-x:auto;padding:20px 0 0;scrollbar-width:none}
+.wrap{max-width:900px}
+.top .wrap,.ft .wrap{max-width:1160px}
+.sub-nav{display:flex;gap:8px;overflow-x:auto;padding:24px 0 0;scrollbar-width:none}
 .sub-nav::-webkit-scrollbar{display:none}
-.sub-nav a{flex:none;padding:7px 13px;border-radius:999px;border:1px solid var(--line2);color:var(--tx2);font-size:13.5px;font-weight:500;transition:color .15s,border-color .15s}
-.sub-nav a:hover{color:var(--tx);border-color:rgba(255,255,255,.22)}
-.sub-nav a.on{background:var(--tx);border-color:var(--tx);color:#0B0D12;font-weight:600}
-.doc{margin:22px 0 0;padding:36px;border-radius:20px;background:var(--card);border:1px solid var(--line)}
-.doc h1{font:800 32px/1.15 var(--display);letter-spacing:-.03em}
-.upd{margin:8px 0 26px;padding-bottom:22px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mut)}
-.doc h2{font:700 18px/1.3 var(--display);margin:28px 0 8px}
-.doc p,.doc li{font-size:15.5px;line-height:1.7;color:var(--tx2)}
+.sub-nav a{flex:none;padding:9px 15px;border-radius:999px;border:1px solid var(--line2);background:#fff;color:var(--tx2);font-size:14px;font-weight:600;transition:color .15s,border-color .15s,background .15s}
+.sub-nav a:hover{color:var(--tx);border-color:#AFBDA8}
+.sub-nav a.on{background:var(--forest);border-color:var(--forest);color:#fff}
+.doc{margin:22px 0 0;padding:40px;border-radius:28px;background:#fff;border:1px solid var(--line)}
+.doc h1{font:700 38px/1.08 var(--display);letter-spacing:-.045em}
+.upd{margin:10px 0 26px;padding-bottom:22px;border-bottom:1px solid var(--line);font-size:13.5px;color:var(--mut)}
+.doc h2{font:700 20px/1.3 var(--display);letter-spacing:-.02em;margin:30px 0 8px}
+.doc p,.doc li{font-size:16px;line-height:1.7;color:var(--tx2)}
 .doc p{margin:0 0 12px}
-.doc b{color:var(--tx);font-weight:600}
+.doc b{color:var(--tx);font-weight:700}
 .doc ul{margin:6px 0 12px;padding-left:20px}
 .doc li{margin:4px 0}
+.doc li::marker{color:var(--forest)}
 .cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
-.doc label{display:block;margin:14px 0 6px;font-size:12.5px;font-weight:500;color:var(--tx2)}
-.doc input,.doc textarea{display:block;width:100%;height:44px;padding:0 14px;border-radius:10px;background:var(--bg2);border:1px solid var(--line2);color:var(--tx);font-size:15px;outline:0;transition:border-color .15s,box-shadow .15s}
-.doc textarea{height:auto;min-height:140px;padding:12px 14px;resize:vertical;line-height:1.5}
-.doc input:focus,.doc textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
-#msg{margin-top:12px;min-height:20px;font-size:14px;color:var(--tx2)}
+.doc label{display:block;margin:14px 0 6px;font-size:13px;font-weight:600;color:var(--tx2)}
+.doc input,.doc textarea{display:block;width:100%;height:48px;padding:0 15px;border-radius:14px;background:#fff;border:1px solid var(--line2);color:var(--tx);font-size:15.5px;outline:0;transition:border-color .15s,box-shadow .15s}
+.doc textarea{height:auto;min-height:140px;padding:12px 15px;resize:vertical;line-height:1.5}
+.doc input:focus,.doc textarea:focus{border-color:var(--forest);box-shadow:0 0 0 3px rgba(197,243,107,.6)}
+.doc input::placeholder,.doc textarea::placeholder{color:#84948A}
+#msg{margin-top:12px;min-height:20px;font-size:14.5px;color:var(--tx2)}
 #msg.ok{color:var(--ok)}#msg.err{color:var(--bad)}
-@media (max-width:720px){.doc{padding:24px 20px;border-radius:16px}.doc h1{font-size:26px}}
+@media (max-width:720px){.doc{padding:26px 20px;border-radius:22px}.doc h1{font-size:29px}}
 </style></head><body>
 <header class="top"><div class="wrap"><a class="logo" href="/"><i>${icon("bag")}</i>${s}</a><nav class="nav"><a href="/">Home</a><a href="/re-sellers">Store</a><a class="btn sm" href="${esc(c.customerSite)}" rel="noopener">Shop now${icon("arrow-right")}</a></nav></div></header>
 <div class="wrap">
 <nav class="sub-nav" aria-label="Pages">${nav}</nav>
 <main class="doc"><h1>${esc(title)}</h1><div class="upd">Last updated: ${esc(c.updated)}</div>${body}</main>
-<footer class="foot"><span>© ${new Date().getFullYear()} ${s}. All rights reserved.</span><nav><a href="/">Home</a><a href="/re-sellers">Business store</a><a href="/api/v1/developer">API</a><a href="${esc(c.customerSite)}" rel="noopener">${custHost}</a></nav></footer>
-</div></body></html>`;
+</div>
+<footer class="ft"><div class="wrap foot"><span>© ${new Date().getFullYear()} ${s}. All rights reserved.</span><nav><a href="/">Home</a><a href="/re-sellers">Business store</a><a href="/api/v1/developer">API</a><a href="${esc(c.customerSite)}" rel="noopener">${custHost}</a></nav></div></footer>
+</body></html>`;
 }
 
 export function infoPage(slug: InfoSlug, c: Ctx): string {

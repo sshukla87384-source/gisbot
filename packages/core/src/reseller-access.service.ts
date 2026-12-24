@@ -137,7 +137,7 @@ async function notifyApplicant(userId: string, approved: boolean, note: string |
     : `❌ <b>Your reseller application was not approved</b>${note ? `\nReason: ${escH(note)}` : ""}\n\nYou can update your details and apply again${url ? ` on ${url}` : ""}, or contact support.`;
   if (u?.telegramId) await enqueueTelegramMessage(u.telegramId, text).catch(() => undefined);
   if (u?.email && emailSendingConfigured()) {
-    const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6">${text.replace(/\n/g, "<br>")}${url ? `<p><a href="${url}" style="display:inline-block;padding:10px 16px;background:#7c5cff;color:#fff;border-radius:8px;text-decoration:none">Open the reseller store</a></p>` : ""}</div>`;
+    const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6">${text.replace(/\n/g, "<br>")}${url ? `<p><a href="${url}" style="display:inline-block;padding:11px 18px;background:#14432f;color:#ffffff;border-radius:12px;font-weight:700;text-decoration:none">Open the reseller store</a></p>` : ""}</div>`;
     await sendMailNow({ to: u.email, subject: approved ? "Your reseller account is approved ✅" : "About your reseller application", html }).catch(() => undefined);
   }
 }

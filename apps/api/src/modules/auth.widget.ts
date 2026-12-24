@@ -16,33 +16,33 @@ import { FONT_LINKS, GOOGLE_G, SITE_CSS, icon } from "./ui.kit.js";
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 export const AUTH_CSS = `
-.aw{background:var(--card);border:1px solid var(--line2);border-radius:20px;padding:24px;max-width:540px;margin:0 auto;text-align:left;box-shadow:0 30px 70px -30px rgba(0,0,0,.8)}
-.aw .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:6px;border-radius:12px;background:var(--bg);border:1px solid var(--line)}
-.aw .tabs button{height:38px;border:0;border-radius:9px;background:none;color:var(--tx2);font:600 14px var(--font);cursor:pointer;transition:color .15s,background .15s}
+.aw{background:#fff;border:1px solid var(--line);border-radius:26px;padding:26px;max-width:540px;margin:0 auto;text-align:left;box-shadow:0 30px 60px -44px rgba(16,35,26,.45)}
+.aw .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:6px;border-radius:15px;background:var(--card2)}
+.aw .tabs button{height:42px;border:0;border-radius:12px;background:none;color:var(--tx2);font:700 14.5px var(--font);cursor:pointer;transition:color .15s,background .15s}
 .aw .tabs button:hover{color:var(--tx)}
-.aw .tabs button.on{background:var(--card3);color:#fff;box-shadow:0 1px 2px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06)}
-.aw label{display:block;margin:14px 0 6px;font-size:12.5px;font-weight:500;color:var(--tx2)}
-.aw input,.aw select{display:block;width:100%;height:44px;padding:0 14px;border-radius:10px;background:var(--bg2);border:1px solid var(--line2);color:var(--tx);font-size:15px;outline:0;transition:border-color .15s,box-shadow .15s}
-.aw input:focus,.aw select:focus{border-color:var(--acc);box-shadow:0 0 0 3px var(--acc-soft)}
-.aw input::placeholder{color:var(--mut)}
-.aw select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237E869C' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:15px}
+.aw .tabs button.on{background:#fff;color:var(--forest);box-shadow:0 1px 2px rgba(16,35,26,.14)}
+.aw label{display:block;margin:14px 0 6px;font-size:13px;font-weight:600;color:var(--tx2)}
+.aw input,.aw select{display:block;width:100%;height:48px;padding:0 15px;border-radius:14px;background:#fff;border:1px solid var(--line2);color:var(--tx);font-size:15.5px;outline:0;transition:border-color .15s,box-shadow .15s}
+.aw input:focus,.aw select:focus{border-color:var(--forest);box-shadow:0 0 0 3px rgba(197,243,107,.6)}
+.aw input::placeholder{color:#84948A}
+.aw select{appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2310231A' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;background-size:15px}
 .aw .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .aw .go{margin-top:18px}
 .aw .alt{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.aw .alt a{display:flex;align-items:center;justify-content:center;gap:9px;min-height:44px;padding:8px 12px;border-radius:10px;font-weight:600;font-size:14px;transition:background .15s,filter .15s}
-.aw .alt a.g{background:#fff;color:#1F1F1F}.aw .alt a.g:hover{background:#F2F3F5}
-.aw .alt a.t{background:#229ED9;color:#fff}.aw .alt a.t:hover{filter:brightness(1.08)}
+.aw .alt a{display:flex;align-items:center;justify-content:center;gap:9px;min-height:48px;padding:8px 12px;border-radius:14px;border:1px solid transparent;font-weight:700;font-size:14.5px;transition:background .15s,filter .15s}
+.aw .alt a.g{background:#fff;color:#1F1F1F;border-color:var(--line2)}.aw .alt a.g:hover{background:var(--card2)}
+.aw .alt a.t{background:#187AB3;color:#fff}.aw .alt a.t:hover{filter:brightness(1.06)}
 .aw .alt a:only-child{grid-column:1/-1}
-.aw .or{display:flex;align-items:center;gap:12px;margin:18px 0 2px;font-size:12px;color:var(--mut)}
+.aw .or{display:flex;align-items:center;gap:12px;margin:18px 0 2px;font-size:12.5px;color:var(--mut)}
 .aw .or:before,.aw .or:after{content:"";flex:1;height:1px;background:var(--line)}
-.aw .msg{margin-top:12px;min-height:20px;font-size:13.5px;line-height:1.5}
+.aw .msg{margin-top:12px;min-height:20px;font-size:14px;line-height:1.5}
 .aw .msg.err{color:var(--bad)}.aw .msg.ok{color:var(--ok)}
-.aw .chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:13px;font-weight:400;color:var(--tx2)}
-.aw .chk input{width:16px;height:16px;margin-top:2px;padding:0;accent-color:var(--acc)}
+.aw .chk{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:13.5px;font-weight:400;color:var(--tx2)}
+.aw .chk input{width:17px;height:17px;margin-top:2px;padding:0;accent-color:var(--forest)}
 .aw .hide{display:none}
-.aw .note{margin-top:12px;font-size:13px;color:var(--mut);text-align:center}
-.aw #awCode{letter-spacing:8px;text-align:center;font-size:20px;font-weight:600}
-@media (max-width:560px){.aw{padding:18px}.aw .row2,.aw .alt{grid-template-columns:1fr}}
+.aw .note{margin-top:12px;font-size:13.5px;color:var(--mut);text-align:center}
+.aw #awCode{letter-spacing:8px;text-align:center;font-size:21px;font-weight:700}
+@media (max-width:560px){.aw{padding:20px 18px;border-radius:22px}.aw .row2,.aw .alt{grid-template-columns:1fr}}
 `;
 
 export function authWidget(mode: "login" | "signup", opts: { bot: string | null; google: boolean; email: boolean }): string {
@@ -136,16 +136,17 @@ export function authPage(mode: "login" | "signup", store: string, opts: { bot: s
   const s = esc(store);
   const title = mode === "signup" ? "Create your account" : "Log in";
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>${title} — ${s}</title><meta name="robots" content="noindex"/><meta name="theme-color" content="#0A0C11"/>
+<title>${title} — ${s}</title><meta name="robots" content="noindex"/><meta name="theme-color" content="#F4F6F1"/>
 ${FONT_LINKS}
 <style>${SITE_CSS}
-main{padding:44px 0 72px}
+main.wrap{padding-top:48px;padding-bottom:8px}
 .ah{text-align:center;margin-bottom:26px}
-.ah h1{font:800 30px/1.15 var(--display);letter-spacing:-.03em}
-.ah p{margin-top:8px;color:var(--tx2)}
-.perks{display:flex;justify-content:center;flex-wrap:wrap;gap:10px 22px;margin-top:22px;font-size:13px;color:var(--tx2)}
+.ah h1{font:700 38px/1.08 var(--display);letter-spacing:-.045em}
+.ah p{margin-top:8px;color:var(--tx2);font-size:16.5px}
+.perks{display:flex;justify-content:center;flex-wrap:wrap;gap:10px 22px;margin-top:24px;font-size:14px;color:var(--tx2)}
 .perks span{display:inline-flex;align-items:center;gap:7px}
-.perks .i{width:15px;height:15px;color:var(--ok)}
+.perks .i{width:16px;height:16px;color:var(--ok)}
+@media (max-width:720px){main.wrap{padding-top:28px}.ah h1{font-size:30px}}
 ${AUTH_CSS}
 </style></head><body>
 <header class="top"><div class="wrap"><a class="logo" href="/"><i>${icon("bag")}</i>${s}</a><nav class="nav"><a class="btn ghost sm" href="/re-sellers">Browse the store${icon("arrow-right")}</a></nav></div></header>
@@ -153,6 +154,7 @@ ${AUTH_CSS}
 ${authWidget(mode, opts)}
 <div class="perks"><span>${icon("check")}No password to remember</span><span>${icon("check")}One account for website and Telegram</span><span>${icon("check")}Secure one-time codes</span></div>
 </main>
+<footer class="ft"><div class="wrap foot"><span>© ${new Date().getFullYear()} ${s}. All rights reserved.</span><nav><a href="/">Home</a><a href="/re-sellers">Business store</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></footer>
 ${AUTH_SCRIPT}
 </body></html>`;
 }

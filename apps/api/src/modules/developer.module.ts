@@ -9,6 +9,7 @@ import { z } from "zod";
 import { ApiError, forbidden, notFound } from "../common/errors.js";
 import { DeveloperApiGuard, Scopes, type DeveloperRequest } from "../common/developer.guard.js";
 import { Public, SkipEnvelope } from "../common/permissions.decorator.js";
+import { icon } from "./ui.kit.js";
 
 /** Every price the API returns is expressed in USDT. */
 function usdtOf(minor: number | null, currency: Currency): string | null {
@@ -582,24 +583,33 @@ function docsPage(): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <title>${store} — Developer API</title>
+<meta name="theme-color" content="#F4F6F1"/><meta name="color-scheme" content="light"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
 <style>
-  :root{--bg:#0b0e14;--card:#131824;--line:#232a3a;--fg:#e6e9f0;--mut:#9aa4b2;--acc:#4ade80;--acc2:#38bdf8;--code:#0f1420;}
-  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.6 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
-  .wrap{max-width:900px;margin:0 auto;padding:32px 20px 80px}
-  h1{font-size:28px;margin:0 0 4px}h2{font-size:19px;margin:34px 0 12px;border-bottom:1px solid var(--line);padding-bottom:8px}
-  .sub{color:var(--mut);margin:0 0 24px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:12px 0}
-  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
-  code{background:var(--code);padding:2px 6px;border-radius:6px;color:var(--acc2)}
-  pre{background:var(--code);border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;color:#d7dbe6}
-  .ep{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+  :root{--bg:#F4F6F1;--card:#FFFFFF;--line:#E1E7DD;--fg:#10231A;--mut:#55665B;--acc:#0E7A50;--acc2:#17603F;--code:#EEF2E8;}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15.5px/1.65 "DM Sans",system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:920px;margin:0 auto;padding:30px 20px 80px}
+  .brand{display:flex;align-items:center;gap:10px;margin:0 0 30px;font-weight:700;font-size:19px;letter-spacing:-.03em}
+  .brand i{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:#14432F;color:#C5F36B}
+  .brand svg{width:19px;height:19px}
+  h1{font-size:34px;line-height:1.12;letter-spacing:-.04em;margin:0 0 6px}h2{font-size:21px;letter-spacing:-.03em;margin:38px 0 12px}
+  .sub{color:var(--mut);margin:0 0 24px;font-size:16.5px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px 22px;margin:12px 0;overflow-wrap:anywhere}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px}
+  code{background:var(--code);padding:2px 7px;border-radius:7px;color:#14432F;overflow-wrap:anywhere}
+  pre{background:#10231A;border-radius:16px;padding:16px 18px;overflow:auto;color:#E3EDE6;line-height:1.6}
+  pre code{background:none;padding:0;color:inherit}
+  .ep{display:flex;gap:10px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line)}
   .ep:last-child{border-bottom:0}
-  .m{font-weight:700;font-size:12px;padding:3px 8px;border-radius:6px;min-width:52px;text-align:center}
-  .get{background:rgba(56,189,248,.15);color:var(--acc2)}.post{background:rgba(74,222,128,.15);color:var(--acc)}
-  .path{color:var(--fg)}.desc{color:var(--mut);margin-left:auto;text-align:right;font-size:13px}
-  a{color:var(--acc2)}.pill{display:inline-block;background:rgba(74,222,128,.12);color:var(--acc);border-radius:999px;padding:2px 10px;font-size:12px;margin-left:8px}
-  ul{margin:8px 0;padding-left:20px}li{margin:4px 0;color:var(--mut)}li b{color:var(--fg)}
+  .m{font-weight:700;font-size:12px;padding:4px 8px;border-radius:8px;min-width:54px;text-align:center}
+  .get{background:#E2EBFF;color:#2747C7}.post{background:#DCF3E3;color:#0E7A50}
+  .path{color:var(--fg);background:none;padding:0;font-weight:600}.desc{color:var(--mut);margin-left:auto;text-align:right;font-size:13.5px}
+  a{color:var(--acc2);font-weight:600}.pill{display:inline-block;background:#C5F36B;color:#14432F;border-radius:999px;padding:3px 11px;font-size:13px;font-weight:700;letter-spacing:0;margin-left:8px;vertical-align:middle}
+  ul{margin:8px 0;padding-left:20px}li{margin:5px 0;color:var(--mut)}li b{color:var(--fg)}li::marker{color:#14432F}
+  @media (max-width:640px){h1{font-size:27px}.ep{flex-wrap:wrap}.desc{margin-left:64px;text-align:left;flex-basis:100%}}
 </style></head><body><div class="wrap">
+<div class="brand"><i>${icon("bag")}</i>${store}</div>
 <h1>${store} — Developer API <span class="pill">v1</span></h1>
 <p class="sub">REST API for programmatic catalog access and order placement.</p>
 
@@ -711,7 +721,7 @@ Headers: <code>X-Event: order.delivered</code> and <code>X-Signature: sha256=HMA
 const DOCS_CSP =
   "default-src 'self'; base-uri 'self'; font-src 'self' https: data:; form-action 'self'; " +
   "frame-ancestors 'self'; img-src 'self' data:; object-src 'none'; script-src 'none'; " +
-  "script-src-attr 'none'; style-src 'self' 'unsafe-inline'";
+  "script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com";
 
 /** Public developer-API docs page + health check (no auth). */
 @ApiTags("developer")

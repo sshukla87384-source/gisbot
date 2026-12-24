@@ -22,7 +22,7 @@ export function landingPage(store: string, botUsername: string | null, customerS
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
-<meta name="theme-color" content="#0A0C11"/>
+<meta name="theme-color" content="#F4F6F1"/>
 <title>${s} — Premium digital products, delivered instantly</title>
 <meta name="description" content="${s}: premium subscriptions, software keys and digital accounts at great prices — instant delivery, secure payments and real human support."/>
 <meta property="og:title" content="${s} — Premium digital products, delivered instantly"/>
@@ -31,52 +31,58 @@ export function landingPage(store: string, botUsername: string | null, customerS
 <meta name="robots" content="index,follow"/>
 ${FONT_LINKS}
 <style>${SITE_CSS}
-.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:48px;align-items:center;padding:72px 0 56px}
-.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--tx2);padding:6px 12px 6px 10px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line2)}
-.eyebrow b{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(61,214,140,.18)}
-.hero h1{font:800 clamp(36px,5.2vw,58px)/1.05 var(--display);letter-spacing:-.04em;color:#fff;margin:20px 0 18px}
-.hero h1 em{font-style:normal;color:var(--acc-t)}
-.lead{font-size:17px;line-height:1.65;color:var(--tx2);max-width:540px}
+.hero{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:48px;align-items:center;margin-top:28px;padding:60px 56px;border-radius:32px;background:var(--forest);color:#fff}
+.hero:before{content:"";position:absolute;right:-150px;top:-190px;width:520px;height:520px;border-radius:50%;border:60px solid rgba(197,243,107,.07);pointer-events:none}
+.hero:after{content:"";position:absolute;left:-130px;bottom:-220px;width:380px;height:380px;border-radius:50%;border:44px solid rgba(197,243,107,.05);pointer-events:none}
+.hero>*{position:relative;z-index:1}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:13.5px;font-weight:600;color:#D5E4D9;padding:7px 14px 7px 11px;border-radius:999px;background:rgba(255,255,255,.08)}
+.eyebrow b{width:8px;height:8px;border-radius:50%;background:var(--lime);box-shadow:0 0 0 4px rgba(197,243,107,.2)}
+.hero h1{font:700 clamp(34px,5vw,56px)/1.04 var(--display);letter-spacing:-.045em;color:#fff;margin:22px 0 18px}
+.hero h1 em{font-style:normal;color:var(--lime)}
+.lead{font-size:17.5px;line-height:1.6;color:#C3D6CA;max-width:520px}
 .cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:28px}
-.trust{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:28px;font-size:13.5px;color:var(--tx2)}
+.trust{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:28px;font-size:14px;color:#C3D6CA}
 .trust span{display:inline-flex;align-items:center;gap:7px}
-.trust .i{width:15px;height:15px;color:var(--ok)}
-.panel{background:rgba(10,12,17,.6);border:1px solid var(--line2);border-radius:20px;padding:8px;box-shadow:0 40px 90px -36px rgba(0,0,0,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
-.panel-h{display:flex;justify-content:space-between;align-items:center;padding:12px 14px 10px;font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
-.panel-h span:last-child{display:inline-flex;align-items:center;gap:6px;letter-spacing:0;text-transform:none;font-weight:500;color:var(--tx2)}
-.panel-h b{width:6px;height:6px;border-radius:50%;background:var(--ok)}
-.prow{display:flex;align-items:center;gap:14px;padding:14px;border-radius:14px}
-.prow+.prow{border-top:1px solid var(--line);border-radius:0}
-.prow i{width:44px;height:44px;flex:none;border-radius:12px;display:grid;place-items:center;font-style:normal;background:var(--acc-soft);color:var(--acc-t)}
-.prow i .i{width:20px;height:20px}
+.trust .i{width:16px;height:16px;color:var(--lime)}
+.panel{background:#fff;color:var(--tx);border-radius:26px;padding:10px;box-shadow:0 40px 80px -40px rgba(0,0,0,.65)}
+.panel-h{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 8px;font-size:16.5px;font-weight:700;letter-spacing:-.02em}
+.panel-h span:last-child{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:500;letter-spacing:0;color:var(--mut)}
+.panel-h b{width:7px;height:7px;border-radius:50%;background:#2FB574;box-shadow:0 0 0 3px rgba(47,181,116,.18)}
+.prow{display:flex;align-items:center;gap:14px;padding:13px 14px}
+.prow i{width:50px;height:50px;flex:none;border-radius:16px;display:grid;place-items:center;font-style:normal}
+.prow i .i{width:23px;height:23px}
 .prow div{flex:1;min-width:0}
-.prow strong{display:block;font-size:15px;font-weight:600}
-.prow small{display:block;font-size:13px;color:var(--mut)}
-.prow em{flex:none;font-style:normal;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--ok-soft);color:var(--ok)}
-.sec{padding:56px 0 0}
+.prow strong{display:block;font-size:15.5px;font-weight:700;letter-spacing:-.01em}
+.prow small{display:block;font-size:13.5px;color:var(--mut)}
+.prow em{flex:none;font-style:normal;font-size:12.5px;font-weight:700;padding:5px 11px;border-radius:999px;background:var(--lime-soft);color:var(--forest)}
+.sec{padding:64px 0 0}
 .sec-h{max-width:640px;margin-bottom:28px}
-.sec-h h2{font:800 30px/1.15 var(--display);letter-spacing:-.03em}
-.sec-h p{margin-top:10px;color:var(--tx2);font-size:15.5px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px}
-.card i{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;font-style:normal;background:var(--acc-soft);color:var(--acc-t);margin-bottom:16px}
-.card i .i{width:19px;height:19px}
-.card em{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;font:700 13px/1 var(--display);font-style:normal;color:var(--acc-t);background:var(--acc-soft);border:1px solid var(--acc-line);margin-bottom:16px}
-.card h3{font:600 16px/1.3 var(--font);letter-spacing:0;margin-bottom:6px}
-.card p{font-size:14px;line-height:1.6;color:var(--tx2)}
+.sec-h h2{font:700 34px/1.12 var(--display);letter-spacing:-.04em}
+.sec-h p{margin-top:10px;color:var(--tx2);font-size:16.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:24px;padding:24px}
+.card i{width:48px;height:48px;border-radius:16px;display:grid;place-items:center;font-style:normal;margin-bottom:18px}
+.card i .i{width:23px;height:23px}
+.card em{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;font:700 15.5px/1 var(--display);font-style:normal;color:var(--lime);background:var(--forest);margin-bottom:18px}
+.card h3{font:700 17.5px/1.3 var(--font);letter-spacing:-.02em;margin-bottom:6px}
+.card p{font-size:14.5px;line-height:1.6;color:var(--tx2)}
 .join{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:28px;align-items:start}
-.perks{display:grid;gap:0;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:6px 20px}
-.perks div{display:grid;grid-template-columns:36px minmax(0,1fr);column-gap:14px;padding:16px 0;border-bottom:1px solid var(--line)}
+.perks{display:grid;gap:0;background:#fff;border:1px solid var(--line);border-radius:24px;padding:8px 22px}
+.perks div{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:14px;padding:17px 0;border-bottom:1px solid var(--line)}
 .perks div:last-child{border-bottom:0}
-.perks i{grid-row:span 2;width:36px;height:36px;border-radius:10px;display:grid;place-items:center;font-style:normal;background:var(--acc-soft);color:var(--acc-t)}
-.perks i .i{width:17px;height:17px}
-.perks b{font-size:15px;font-weight:600}
-.perks span{font-size:13.5px;line-height:1.55;color:var(--tx2)}
-.final{margin-top:64px;padding:52px 28px;border-radius:24px;text-align:center;border:1px solid var(--line2);background:radial-gradient(560px 260px at 50% 0%,rgba(124,92,255,.24),transparent 70%),linear-gradient(180deg,#141725,#0E1118)}
-.final h2{font:800 32px/1.15 var(--display);letter-spacing:-.03em}
-.final p{margin:10px 0 24px;color:var(--tx2)}
+.perks i{grid-row:span 2;width:44px;height:44px;border-radius:14px;display:grid;place-items:center;font-style:normal}
+.perks i .i{width:20px;height:20px}
+.perks b{font-size:15.5px;font-weight:700;letter-spacing:-.01em}
+.perks span{font-size:14px;line-height:1.55;color:var(--tx2)}
+.final{position:relative;overflow:hidden;margin-top:72px;padding:60px 28px;border-radius:32px;text-align:center;background:var(--lime);color:var(--forest)}
+.final:before{content:"";position:absolute;right:-90px;bottom:-130px;width:340px;height:340px;border-radius:50%;background:var(--lime-h);pointer-events:none}
+.final:after{content:"";position:absolute;left:-70px;top:-120px;width:280px;height:280px;border-radius:50%;border:32px solid rgba(20,67,47,.07);pointer-events:none}
+.final>*{position:relative;z-index:1}
+.final h2{font:700 40px/1.08 var(--display);letter-spacing:-.045em}
+.final p{margin:10px 0 26px;color:#2C5A41;font-size:16.5px;font-weight:500}
 ${AUTH_CSS}
-@media (max-width:900px){.hero{grid-template-columns:1fr;gap:32px;padding:44px 0 32px}.join{grid-template-columns:1fr}.sec{padding-top:44px}.sec-h h2,.final h2{font-size:26px}.cta .btn{flex:1 1 auto}}
+@media (max-width:900px){.hero{grid-template-columns:1fr;gap:28px;margin-top:10px;padding:30px 22px 22px;border-radius:26px}.panel{border-radius:22px}.join{grid-template-columns:1fr}.sec{padding-top:48px}.sec-h h2{font-size:28px}.final{margin-top:48px;padding:42px 20px;border-radius:26px}.final h2{font-size:30px}.cta .btn{flex:1 1 auto}}
+@media (max-width:520px){.prow em{display:none}.prow{padding:11px 10px}}
 </style></head>
 <body>
 <header class="top"><div class="wrap">
@@ -91,16 +97,16 @@ ${AUTH_CSS}
       <h1>Premium digital products, <em>without the premium price.</em></h1>
       <p class="lead">Streaming, music, AI tools, software keys and more — delivered to you in seconds, with warranty and real human support.</p>
       <div class="cta">
-        <a class="btn lg" href="${cust}" rel="noopener">Shop now${icon("arrow-right")}</a>
-        ${bot ? `<a class="btn lg ghost" href="https://t.me/${bot}" rel="noopener">${icon("send")}Buy on Telegram</a>` : ""}
+        <a class="btn lg lime" href="${cust}" rel="noopener">Shop now${icon("arrow-right")}</a>
+        ${bot ? `<a class="btn lg glass" href="https://t.me/${bot}" rel="noopener">${icon("send")}Buy on Telegram</a>` : ""}
       </div>
       <div class="trust"><span>${icon("check")}Warranty on every product</span><span>${icon("check")}Human support</span><span>${icon("check")}UPI · Crypto · Binance Pay</span></div>
     </div>
     <div class="panel" aria-hidden="true">
       <div class="panel-h"><span>What you can get</span><span><b></b>Live stock</span></div>
-      <div class="prow"><i>${icon("play")}</i><div><strong>Streaming plans</strong><small>Watch on any device</small></div><em>Instant access</em></div>
-      <div class="prow"><i>${icon("sparkle")}</i><div><strong>AI &amp; productivity</strong><small>Work smarter, pay less</small></div><em>In seconds</em></div>
-      <div class="prow"><i>${icon("key")}</i><div><strong>Software keys</strong><small>Genuine licences with warranty</small></div><em>Best prices</em></div>
+      <div class="prow"><i class="p0">${icon("play")}</i><div><strong>Streaming plans</strong><small>Watch on any device</small></div><em>Instant access</em></div>
+      <div class="prow"><i class="p1">${icon("sparkle")}</i><div><strong>AI &amp; productivity</strong><small>Work smarter, pay less</small></div><em>In seconds</em></div>
+      <div class="prow"><i class="p2">${icon("key")}</i><div><strong>Software keys</strong><small>Genuine licences with warranty</small></div><em>Best prices</em></div>
     </div>
   </section>
 
@@ -116,10 +122,10 @@ ${AUTH_CSS}
   <section class="sec" id="why">
     <div class="sec-h"><h2>Why people choose ${s}</h2></div>
     <div class="grid">
-      <div class="card"><i>${icon("bolt")}</i><h3>Instant delivery</h3><p>Automatic items arrive the moment your payment clears — day or night.</p></div>
-      <div class="card"><i>${icon("shield")}</i><h3>Warranty included</h3><p>If something stops working within its warranty, we replace it or refund your wallet.</p></div>
-      <div class="card"><i>${icon("lock")}</i><h3>Safe &amp; private</h3><p>Secure checkout, encrypted delivery and no card details stored — ever.</p></div>
-      <div class="card"><i>${icon("headset")}</i><h3>Real people</h3><p>Questions about an order? Our team answers on Telegram, usually within minutes.</p></div>
+      <div class="card"><i class="p4">${icon("bolt")}</i><h3>Instant delivery</h3><p>Automatic items arrive the moment your payment clears — day or night.</p></div>
+      <div class="card"><i class="p1">${icon("shield")}</i><h3>Warranty included</h3><p>If something stops working within its warranty, we replace it or refund your wallet.</p></div>
+      <div class="card"><i class="p2">${icon("lock")}</i><h3>Safe &amp; private</h3><p>Secure checkout, encrypted delivery and no card details stored — ever.</p></div>
+      <div class="card"><i class="p3">${icon("headset")}</i><h3>Real people</h3><p>Questions about an order? Our team answers on Telegram, usually within minutes.</p></div>
     </div>
   </section>
 
@@ -127,11 +133,11 @@ ${AUTH_CSS}
     <div class="sec-h"><h2>Open a business account</h2><p>Buying in bulk or for your own shop? Sign up below — volume pricing, a USD/INR wallet and an API for your store or bot.</p></div>
     <div class="join">
       <div class="perks">
-        <div><i>${icon("tag")}</i><b>Volume pricing</b><span>Better prices on every product, live stock and instant delivery.</span></div>
-        <div><i>${icon("wallet")}</i><b>One wallet</b><span>Top up with UPI, crypto or Binance Pay — buy in one tap.</span></div>
-        <div><i>${icon("code")}</i><b>Developer API</b><span>Plug our catalogue into your own website or Telegram bot. <a href="/api/v1/developer">API docs</a></span></div>
-        <div><i>${icon("check-circle")}</i><b>Quick review</b><span>Our team checks new accounts, usually the same day. Have an invite code? You're in instantly.</span></div>
-        <div><i>${icon("store")}</i><b>Already have an account?</b><span><a href="/login">Log in</a> or open the <a href="/re-sellers">business store</a>.</span></div>
+        <div><i class="p0">${icon("tag")}</i><b>Volume pricing</b><span>Better prices on every product, live stock and instant delivery.</span></div>
+        <div><i class="p4">${icon("wallet")}</i><b>One wallet</b><span>Top up with UPI, crypto or Binance Pay — buy in one tap.</span></div>
+        <div><i class="p1">${icon("code")}</i><b>Developer API</b><span>Plug our catalogue into your own website or Telegram bot. <a href="/api/v1/developer">API docs</a></span></div>
+        <div><i class="p2">${icon("check-circle")}</i><b>Quick review</b><span>Our team checks new accounts, usually the same day. Have an invite code? You're in instantly.</span></div>
+        <div><i class="p3">${icon("store")}</i><b>Already have an account?</b><span><a href="/login">Log in</a> or open the <a href="/re-sellers">business store</a>.</span></div>
       </div>
       ${authWidget("signup", { bot: botUsername, google: auth.google, email: auth.email })}
     </div>
@@ -143,11 +149,11 @@ ${AUTH_CSS}
     <a class="btn lg" href="${cust}" rel="noopener">Start shopping${icon("arrow-right")}</a>
   </section>
 
-  <footer class="foot">
-    <span>© ${year} ${s}. All rights reserved.</span>
-    <nav><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/refund-policy">Refunds</a>${bot ? `<a href="https://t.me/${bot}">Telegram</a>` : ""}</nav>
-  </footer>
 </div>
+<footer class="ft"><div class="wrap foot">
+  <span>© ${year} ${s}. All rights reserved.</span>
+  <nav><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/refund-policy">Refunds</a>${bot ? `<a href="https://t.me/${bot}">Telegram</a>` : ""}</nav>
+</div></footer>
 ${AUTH_SCRIPT}
 </body></html>`;
 }

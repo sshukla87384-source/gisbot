@@ -27,21 +27,21 @@ export function brandEmail(inner: string, opts: { preheader?: string; title?: st
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="x-apple-disable-message-reformatting"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
 <title>${esc(opts.title ?? loadConfig().STORE_NAME)}</title></head>
-<body style="margin:0;padding:0;background:#f4f5fb;-webkit-text-size-adjust:100%">
+<body style="margin:0;padding:0;background:#f4f6f1;-webkit-text-size-adjust:100%">
 ${pre ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${pre}&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;</div>` : ""}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f5fb">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f6f1">
 <tr><td align="center" style="padding:28px 12px">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px">
-    <tr><td style="padding:0 6px 16px 6px;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:18px;font-weight:700;color:#1f2340">
-      <span style="display:inline-block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:9px;background:#7c5cff;color:#ffffff;font-size:16px;vertical-align:middle">&#9670;</span>
+    <tr><td style="padding:0 6px 16px 6px;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:18px;font-weight:700;color:#10231a">
+      <span style="display:inline-block;width:30px;height:30px;line-height:30px;text-align:center;border-radius:9px;background:#14432f;color:#c5f36b;font-size:16px;vertical-align:middle">&#9670;</span>
       <span style="vertical-align:middle;padding-left:8px">${store}</span>
     </td></tr>
-    <tr><td style="background:#ffffff;border-radius:16px;border:1px solid #e6e8f2;padding:32px 30px;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#2b2f4a">
+    <tr><td style="background:#ffffff;border-radius:18px;border:1px solid #e1e7dd;padding:32px 30px;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#2a3b31">
       ${inner}
     </td></tr>
-    <tr><td style="padding:18px 8px 0 8px;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#8a8fa8;text-align:center">
+    <tr><td style="padding:18px 8px 0 8px;font-family:Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#74847a;text-align:center">
       You received this email because of an action on your ${store} account.<br>
-      ${site ? `<a href="${site}" style="color:#7c5cff;text-decoration:none">${esc(site.replace(/^https:\/\//, ""))}</a> &middot; ` : ""}This is an automatic message — please don't reply.
+      ${site ? `<a href="${site}" style="color:#17603f;text-decoration:none">${esc(site.replace(/^https:\/\//, ""))}</a> &middot; ` : ""}This is an automatic message — please don't reply.
     </td></tr>
   </table>
 </td></tr></table>
@@ -54,14 +54,14 @@ export function otpEmail(code: string, opts: { purpose?: "login" | "verify"; min
   const minutes = opts.minutes ?? 10;
   const verb = opts.purpose === "verify" ? "verify your email" : "sign in";
   const subject = `${code} is your ${storeRaw} ${opts.purpose === "verify" ? "verification" : "login"} code`;
-  const digits = code.split("").map((d) => `<td style="width:44px;height:54px;background:#f2f0ff;border:1px solid #ddd6ff;border-radius:10px;text-align:center;font-family:SFMono-Regular,Menlo,Consolas,monospace;font-size:28px;font-weight:700;color:#3b2bb5">${esc(d)}</td>`).join('<td style="width:6px"></td>');
+  const digits = code.split("").map((d) => `<td style="width:44px;height:54px;background:#eff8dd;border:1px solid #cfe5a3;border-radius:12px;text-align:center;font-family:SFMono-Regular,Menlo,Consolas,monospace;font-size:28px;font-weight:700;color:#14432f">${esc(d)}</td>`).join('<td style="width:6px"></td>');
   const inner = `
-      <h1 style="margin:0 0 6px 0;font-size:22px;line-height:1.3;color:#1f2340">Your ${opts.purpose === "verify" ? "verification" : "login"} code</h1>
-      <p style="margin:0 0 22px 0;color:#5a5f7d">Use this code to ${verb}. It expires in <b>${minutes} minutes</b>.</p>
+      <h1 style="margin:0 0 6px 0;font-size:22px;line-height:1.3;color:#10231a">Your ${opts.purpose === "verify" ? "verification" : "login"} code</h1>
+      <p style="margin:0 0 22px 0;color:#55665b">Use this code to ${verb}. It expires in <b>${minutes} minutes</b>.</p>
       <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 22px auto"><tr>${digits}</tr></table>
-      <p style="margin:0 0 4px 0;text-align:center;font-size:13px;color:#8a8fa8">Code: <span style="font-family:SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;color:#2b2f4a;letter-spacing:2px">${esc(code)}</span></p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px"><tr><td style="background:#f8f9fc;border-radius:10px;padding:14px 16px;font-size:13px;color:#5a5f7d">
-        🔒 <b>Keep it private.</b> Our team will never ask you for this code. If you didn't request it, you can ignore this email — nobody can sign in without it.
+      <p style="margin:0 0 4px 0;text-align:center;font-size:13px;color:#74847a">Code: <span style="font-family:SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;color:#10231a;letter-spacing:2px">${esc(code)}</span></p>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px"><tr><td style="background:#f4f6f1;border-radius:12px;padding:14px 16px;font-size:13px;color:#55665b">
+        <b>Keep it private.</b> Our team will never ask you for this code. If you didn't request it, you can ignore this email — nobody can sign in without it.
       </td></tr></table>`;
   const text = [
     `Your ${storeRaw} ${opts.purpose === "verify" ? "verification" : "login"} code: ${code}`,
