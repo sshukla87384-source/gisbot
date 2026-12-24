@@ -1447,7 +1447,9 @@ export async function placeSupplierOrder(
       let text = await res.text().catch(() => "");
       // A 400 means nothing was performed: a strict validator may refuse our
       // extra field names, so try once more with only the essentials.
+      let firstRefusal = "";
       if (res.status === 400) {
+        firstRefusal = text.slice(0, 160);
         // A NEW idempotency key: the same key with a different body is answered
         // "409 duplicate / idempotency conflict" by strict vendors — the 400
         // means nothing was created, so a fresh key cannot double-buy.
@@ -1478,7 +1480,13 @@ export async function placeSupplierOrder(
       if (!res.ok) {
         const rej = supplierRejection(errJson);
         if (rej && res.status >= 400 && res.status < 500) return { ok: false, keys: [], reason: `REJECTED: ${rej}`, raw: lastRaw, rejected: true };
-        lastReason = `${res.status} ${text.slice(0, 160)}`;
+        // Refused twice: the vendor's answer to the FULL request is the one that
+        // says what is wrong. The retry left fields out, so its error is about
+        // those ("Unknown service_id None") and used to be the only one reported.
+        const second = text.slice(0, 160);
+        lastReason = res.status === 400 && firstRefusal && firstRefusal !== second
+          ? `400 ${firstRefusal} · retried with fewer fields: ${second.slice(0, 100)}`
+          : `${res.status} ${second}`;
         break;
       }
       const { keys, json } = readKeys(text);
@@ -1903,7 +1911,13 @@ async function syncSupplierProductsInner(supplierId: string): Promise<SyncResult
       // Out-of-stock products USED TO be dropped here, which is why the review
       // list never matched what the vendor actually offers. Import everything —
       // visibility is the operator's decision, not the stock level's.
-      const base = `sup-${s.id.slice(0, 6)}-${p.ref}`.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 52);
+      // A vendor product can have many variants, and each is its own row here.
+      // The slug was built from the product ref alone, so only five of them
+      // (base, -1 … -4) could ever be created: every further variant failed on
+      // the unique slug on every sync, once a minute, and never reached the
+      // review list. A variant's slug now carries a short hash of its own ref.
+      const slugRef = p.variantRef ? `${p.ref.slice(0, 26)}-${textHash(refKey).slice(0, 8)}` : p.ref;
+      const base = `sup-${s.id.slice(0, 6)}-${slugRef}`.toLowerCase().replace(/[^a-z0-9-]/g, "-").slice(0, 52);
       // NOT added to the shop: a "pending" row that exists only so the operator
       // can see the vendor's catalogue and ➕ Add what they want. It never shows
       // in the shop or the admin product lists and gets no restock posts. A

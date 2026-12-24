@@ -204,7 +204,7 @@ export async function pollUpiCredits(): Promise<number> {
   }
   // The session answered: automatic confirmation is available again.
   try { await getRedis().del(UPI_SESSION_DOWN_KEY); } catch { /* best effort */ }
-  let stored = 0;
+  const credits = new Map<string, { utr: string; amountMinor: number; creditedAt: Date; raw: Record<string, unknown> }>();
   for (const row of rows) {
     // PAYMENT_ALL returns outgoing rows too. A payout or refund carries a
     // reference and an amount just like a credit does, and settling an order
@@ -217,14 +217,27 @@ export async function pollUpiCredits(): Promise<number> {
     const status = String(row.status ?? row.txnStatus ?? row.transactionStatus ?? "").toUpperCase();
     if (status && !/SUCCESS|COMPLETED|CAPTURED|CREDIT|PAID/.test(status)) continue;
     const c = mapCreditRow(row);
-    if (!c) continue;
+    if (!c || credits.has(c.utr)) continue;
+    credits.set(c.utr, { ...c, raw: row });
+  }
+  if (credits.size === 0) return 0;
+  // Nearly every row of every poll is already recorded. Inserting them all and
+  // letting the unique index refuse them worked, but it was fifty failed writes
+  // (and fifty error lines in the log) per poll — and the website now asks for a
+  // poll while a customer is waiting. Ask which ones are known, write the rest.
+  const known = new Set<string>(
+    (await prisma.upiCredit.findMany({ where: { utr: { in: [...credits.keys()] } }, select: { utr: true } })).map((r: { utr: string }) => r.utr),
+  );
+  let stored = 0;
+  for (const c of credits.values()) {
+    if (known.has(c.utr)) continue;
     try {
       await prisma.upiCredit.create({
-        data: { utr: c.utr, amountMinor: c.amountMinor, creditedAt: c.creditedAt, raw: row as never },
+        data: { utr: c.utr, amountMinor: c.amountMinor, creditedAt: c.creditedAt, raw: c.raw as never },
       });
       stored++;
     } catch {
-      // @unique on utr: already recorded on an earlier poll.
+      // @unique on utr: another poll recorded it in this same moment.
     }
   }
   return stored;

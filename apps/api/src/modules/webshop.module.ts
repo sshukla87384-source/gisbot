@@ -960,14 +960,18 @@ export class WebShopController {
     const upiId = (cfg.UPI_ID ?? "").trim();
     const payee = cfg.UPI_PAYEE_NAME || cfg.STORE_NAME;
     // A unique amount (₹500 → ₹500.37) lets the merchant feed confirm it — no UTR to type.
-    // Stay inside the per-top-up limit: the extra paise must not push it over.
-    const capMinor = info.maxInr ? Math.round(info.maxInr * 100) : null;
-    const base = capMinor !== null && minor + 99 > capMinor ? Math.max(100, capMinor - 100) : minor;
+    // The paise ride on top of what was asked for, so a top-up made to cover an
+    // order always covers it. Only the auto-approve limit is exact to the paisa
+    // (a top-up over it is not credited by itself): right under that limit the
+    // amount is pulled back by a rupee so the paise still fit.
+    const pol = await getUpiAutoPolicy().catch(() => null);
+    const autoCap = pol?.enabled ? pol.maxMinor : null;
+    const base = autoCap !== null && minor + 99 > autoCap ? Math.max(100, autoCap - 100) : minor;
     const intent = await reserveUpiTopupAmount(user.id, base).catch(() => null);
     const payMinor = intent?.inrMinor ?? minor;
     const rupees = (payMinor / 100).toFixed(2);
     const uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`WALLET-${user.id.slice(-6)}`)}&tr=${encodeURIComponent(`W${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString("hex").toUpperCase()}`)}`;
-    const [rate, wallet, qr, pol] = await Promise.all([getInrPerUsdt(), getWallet(user.id).catch(() => null), qrImage(uri), getUpiAutoPolicy().catch(() => null)]);
+    const [rate, wallet, qr] = await Promise.all([getInrPerUsdt(), getWallet(user.id).catch(() => null), qrImage(uri)]);
     await getRedis().set(`webupi:${user.id}`, JSON.stringify({ minor: payMinor, at: intent?.at ?? Date.now() }), "EX", 3600);
     const inrWallet = wallet?.currency === "INR";
     return {
