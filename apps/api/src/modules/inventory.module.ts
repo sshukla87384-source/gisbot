@@ -43,7 +43,6 @@ function mask(keyHash: string): string {
   return `••••••••-${keyHash.slice(0, 8)}`;
 }
 
-@ApiBearerAuth()
 /**
  * 🛡 Stock can't be bulk-read from the panel: each admin may open at most 20
  * keys/accounts an hour (and 60 a day). The 5th in an hour, and any block,
@@ -64,6 +63,7 @@ async function revealGuard(req: ApiRequest): Promise<void> {
   if (h === 5) await enqueueAdminAlert(`👀 <b>Stock reveals</b>\n5 keys/accounts opened in the web panel this hour (${who}).`).catch(() => undefined);
 }
 
+@ApiBearerAuth()
 @ApiTags("inventory")
 @Controller("inventory")
 export class InventoryController {
