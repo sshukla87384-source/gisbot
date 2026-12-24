@@ -24,6 +24,7 @@ import {
   getProductReusableSecret,
   setTranslateCreds,
   getTranslateProvider,
+  testTranslation,
   setProductWarrantyHours,
   setVariantValidityHours,
   listReplacementRequests,
@@ -4677,17 +4678,26 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
         .add(sbtn(`${cur === "libre" ? "✅ " : ""}LibreTranslate`, cb("adm", "trset", "libre"), "primary")).row()
         .add(sbtn(`${cur === "google" ? "✅ " : ""}Google Translate`, cb("adm", "trset", "google"), "primary")).row()
         .add(sbtn(`${cur === "deepl" ? "✅ " : ""}DeepL`, cb("adm", "trset", "deepl"), "primary")).row()
-        .add(sbtn(`${cur === "none" ? "✅ " : ""}Off (English only)`, cb("adm", "trset", "none"), "danger")).row()
-        .text("◀️ Back", cb("adm", "m_content"));
+        .add(sbtn(`${cur === "none" ? "✅ " : ""}Off (English only)`, cb("adm", "trset", "none"), "danger")).row();
+      if (cur !== "none") kb.add(sbtn("🧪 Test now (→ हिन्दी)", cb("adm", "trtest"), "primary")).row();
+      kb.text("◀️ Back", cb("adm", "m_content"));
       await show(ctx, [
         "🌐 <b>Auto-Translate</b>",
         `Current: <b>${cur}</b>`,
         "",
-        "When a customer picks a language, product names and descriptions are translated automatically and cached, so each phrase is only translated once.",
+        "When a customer picks a language (🌐 Language), <b>every screen and button</b> they see is translated automatically, and cached so each phrase is paid for once.",
+        "Never translated: keys/passwords/codes, links, order & delivery screens, and this admin panel.",
         "",
-        "Pick a provider — you'll be asked for the API key next.",
+        "<b>Google</b> (best quality, 100+ languages): Google Cloud → APIs & Services → enable <b>Cloud Translation API</b> → Credentials → Create API key (restrict it to Cloud Translation API). Pay-as-you-go; the first 500 000 characters a month are free.",
+        "",
+        "Pick a provider — you'll be asked for the API key next (your message is deleted right away; the key is stored encrypted).",
       ].join("\n"), kb, true);
       return;
+    }
+    case "trtest": {
+      const r = await testTranslation("hi").catch(() => ({ ok: false, text: "test failed" }));
+      flash(ctx, r.ok ? `✅ Works: ${r.text.slice(0, 120)}` : `⚠️ ${r.text.slice(0, 150)}`);
+      return handleAdminCallback(ctx, "trcfg", []);
     }
     case "trset": {
       if (id === "none") {
@@ -6871,7 +6881,18 @@ export async function handleAdminText(ctx: Ctx, awaiting: NonNullable<Ctx["sessi
   if (awaiting === "admin_tr_key") {
     const provider = ctx.session.trProvider ?? "libre";
     ctx.session.trProvider = undefined;
+    // An API key: off the chat at once.
+    await ctx.deleteMessage().catch(() => undefined);
     const key = text.trim() === "-" ? undefined : text.trim();
+    if (provider === "google" || provider === "deepl") {
+      // Standard endpoints — no second step, and the key is never parked in the session.
+      await setTranslateCreds(provider, undefined, key);
+      const r = await testTranslation("hi").catch(() => ({ ok: false, text: "test failed" }));
+      await ctx.reply(r.ok
+        ? `✅ <b>${provider === "google" ? "Google Translate" : "DeepL"} connected</b> (key saved encrypted).\nTest → हिन्दी: <i>${escapeHtml(r.text)}</i>\n\nCustomers who pick a language in 🌐 Language now see every screen in it.`
+        : `⚠️ Saved, but the test failed:\n<code>${escapeHtml(r.text)}</code>\n\nCheck the key, and that the <b>Cloud Translation API</b> is enabled for its project (Google Cloud → APIs & Services).`, { parse_mode: "HTML" });
+      return true;
+    }
     ctx.session.awaiting = "admin_tr_url";
     ctx.session.trKey = key;
     await askStep(ctx, "🌐 Send the API <b>endpoint URL</b>, or <code>-</code> to use the provider default:");

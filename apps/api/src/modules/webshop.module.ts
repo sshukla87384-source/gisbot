@@ -1,3 +1,4 @@
+import { LANDING_CSP, landingPage } from "./landing.page.js";
 import {
   availableCryptoNetworks,
   buildMiniAppCatalog,
@@ -130,6 +131,17 @@ export class WebShopController {
     const store = loadConfig().STORE_NAME;
     if (!(await getWebShopEnabled())) return webShopClosedPage(store);
     return webShopPage(store);
+  }
+
+  /** The shop domain's front door: reseller portal, customers sent to the customer site. */
+  @Get("landing")
+  @SkipEnvelope()
+  @Header("Content-Type", "text/html; charset=utf-8")
+  @Header("Content-Security-Policy", LANDING_CSP)
+  @Header("Cache-Control", "public, max-age=300")
+  async landing(): Promise<string> {
+    const customer = (process.env.CUSTOMER_SITE_URL ?? "https://getitsasta.com").trim();
+    return landingPage(loadConfig().STORE_NAME, await botUsername(), /^https:\/\//i.test(customer) ? customer : "https://getitsasta.com");
   }
 
   @Get("config")
@@ -513,7 +525,7 @@ export class WebShopController {
 
   /** Where to land after Google: a path on THIS site only (never another site). */
   private safeRet(ret: string | undefined, origin: string | null): string {
-    const def = origin && process.env.SHOP_DOMAIN && origin.includes((process.env.SHOP_DOMAIN ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "")) ? "/" : "/shop";
+    const def = origin && process.env.SHOP_DOMAIN && origin.includes((process.env.SHOP_DOMAIN ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, "")) ? "/re-sellers" : "/shop";
     const r = typeof ret === "string" && /^\/(?!\/)[A-Za-z0-9/_\-.]*$/.test(ret) && ret.length < 200 ? ret : def;
     return `${origin ?? ""}${r}`;
   }

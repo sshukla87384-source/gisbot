@@ -1,6 +1,6 @@
 import { loadConfig } from "@gis/config";
 import { prisma } from "@gis/database";
-import { sha256Hex } from "@gis/shared";
+import { decryptSecret, encryptSecret, sha256Hex } from "@gis/shared";
 import { getRedis } from "./redis.js";
 
 
@@ -26,20 +26,27 @@ function shouldSkip(text: string): boolean {
 
 interface Creds { provider: string; url?: string; key?: string }
 
+let credsCache: { at: number; v: Creds } | null = null;
 async function creds(): Promise<Creds> {
+  if (credsCache && Date.now() - credsCache.at < 60_000) return credsCache.v;
   const cfg = loadConfig();
   const row = await prisma.setting.findUnique({ where: { key: SETTING_KEY } }).catch(() => null);
-  const saved = (row?.value ?? null) as { provider?: string; url?: string; key?: string } | null;
-  return {
+  const saved = (row?.value ?? null) as { provider?: string; url?: string; key?: string; keyEnc?: string } | null;
+  let key = saved?.key ?? undefined;
+  if (saved?.keyEnc) { try { key = decryptSecret(saved.keyEnc, cfg.ENCRYPTION_MASTER_KEY); } catch { key = undefined; } }
+  const v: Creds = {
     provider: saved?.provider ?? cfg.TRANSLATE_PROVIDER,
     url: saved?.url ?? cfg.TRANSLATE_API_URL,
-    key: saved?.key ?? cfg.TRANSLATE_API_KEY,
+    key: key ?? cfg.TRANSLATE_API_KEY,
   };
+  credsCache = { at: Date.now(), v };
+  return v;
 }
 
-/** Admin: set the translation provider from the bot. */
+/** Admin: set the translation provider from the bot. The key is stored encrypted. */
 export async function setTranslateCreds(provider: string, url: string | undefined, key: string | undefined): Promise<void> {
-  const value = { provider, url: url ?? null, key: key ?? null };
+  credsCache = null;
+  const value = { provider, url: url ?? null, keyEnc: key ? encryptSecret(key, loadConfig().ENCRYPTION_MASTER_KEY) : null };
   await prisma.setting.upsert({
     where: { key: SETTING_KEY },
     create: { key: SETTING_KEY, value },
@@ -51,7 +58,11 @@ export async function getTranslateProvider(): Promise<string> {
   return (await creds()).provider;
 }
 
-async function callProvider(texts: string[], target: string, c: Creds): Promise<string[] | null> {
+let lastError: string | null = null;
+/** The last provider error (for the admin's 🧪 test). */
+export function lastTranslateError(): string | null { return lastError; }
+
+async function callProvider(texts: string[], target: string, c: Creds, format: "text" | "html" = "text"): Promise<string[] | null> {
   try {
     if (c.provider === "libre") {
       const url = c.url ?? "https://libretranslate.com/translate";
@@ -60,7 +71,7 @@ async function callProvider(texts: string[], target: string, c: Creds): Promise<
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ q, source: "auto", target, format: "text", ...(c.key ? { api_key: c.key } : {}) }),
+          body: JSON.stringify({ q, source: "auto", target, format, ...(c.key ? { api_key: c.key } : {}) }),
           signal: AbortSignal.timeout(8000), // per-request, not per-batch
         });
         if (!res.ok) return out.length === texts.length ? out : null;
@@ -76,6 +87,7 @@ async function callProvider(texts: string[], target: string, c: Creds): Promise<
       const body = new URLSearchParams();
       for (const t of texts) body.append("text", t);
       body.append("target_lang", target.toUpperCase());
+      if (format === "html") body.append("tag_handling", "html");
       const res = await fetch(url, {
         method: "POST",
         headers: { Authorization: `DeepL-Auth-Key ${c.key}`, "Content-Type": "application/x-www-form-urlencoded" },
@@ -88,16 +100,23 @@ async function callProvider(texts: string[], target: string, c: Creds): Promise<
     }
     if (c.provider === "google") {
       if (!c.key) return null;
-      const url = `${c.url ?? "https://translation.googleapis.com/language/translate/v2"}?key=${encodeURIComponent(c.key)}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q: texts, target, format: "text" }),
-        signal: AbortSignal.timeout(15000),
-      });
-      if (!res.ok) return null;
-      const j = (await res.json()) as { data?: { translations?: Array<{ translatedText: string }> } };
-      return j.data?.translations?.map((t) => t.translatedText) ?? null;
+      // Key in a header, not the URL (URLs end up in logs). Google takes ≤128 strings per call.
+      const url = c.url ?? "https://translation.googleapis.com/language/translate/v2";
+      const out: string[] = [];
+      for (let i = 0; i < texts.length; i += 100) {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-goog-api-key": c.key },
+          body: JSON.stringify({ q: texts.slice(i, i + 100), target, format }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) { lastError = `Google ${res.status}: ${(await res.text().catch(() => "")).slice(0, 160)}`; return null; }
+        const j = (await res.json()) as { data?: { translations?: Array<{ translatedText: string }> } };
+        const got = j.data?.translations?.map((t) => t.translatedText);
+        if (!got) return null;
+        out.push(...got);
+      }
+      return out;
     }
   } catch {
     return null;
@@ -106,7 +125,7 @@ async function callProvider(texts: string[], target: string, c: Creds): Promise<
 }
 
 /** Translate several strings at once; order is preserved and originals are used on failure. */
-export async function translateMany(texts: Array<string | null | undefined>, locale: string): Promise<string[]> {
+export async function translateMany(texts: Array<string | null | undefined>, locale: string, format: "text" | "html" = "text"): Promise<string[]> {
   const originals = texts.map((t) => t ?? "");
   if (!locale || locale === "en") return originals;
   const c = await creds();
@@ -121,7 +140,7 @@ export async function translateMany(texts: Array<string | null | undefined>, loc
   for (let i = 0; i < originals.length; i++) {
     const text = originals[i] ?? "";
     if (shouldSkip(text)) continue;
-    candidates.push({ i, text, hash: sha256Hex(text) });
+    candidates.push({ i, text, hash: sha256Hex(format === "html" ? `h|${text}` : text) });
   }
   let hits: Array<string | null> = [];
   if (candidates.length > 0) {
@@ -149,7 +168,7 @@ export async function translateMany(texts: Array<string | null | undefined>, loc
   } catch { /* fall through to the provider */ }
   if (todo.length === 0) return out;
 
-  const fresh = await callProvider(todo.map((t) => t.text), locale, c);
+  const fresh = await callProvider(todo.map((t) => t.text), locale, c, format);
   if (!fresh || fresh.length !== todo.length) return out; // provider failed → originals
 
   for (let k = 0; k < todo.length; k++) {
@@ -173,4 +192,66 @@ export async function translateMany(texts: Array<string | null | undefined>, loc
 export async function translateText(text: string | null | undefined, locale: string): Promise<string> {
   const [out] = await translateMany([text], locale);
   return out ?? (text ?? "");
+}
+
+// ── Whole Telegram messages (HTML), with everything sensitive kept out ───────
+
+/**
+ * Translate a Telegram-HTML message and its button labels for one customer.
+ * Never sent to the provider: <code>/<pre> (keys, passwords, IDs), spoilers,
+ * links (their URLs and text), custom-emoji tags. They are swapped for
+ * placeholders the provider leaves alone, then put back. Line breaks survive.
+ * On any problem the ORIGINAL text comes back — a translation hiccup must
+ * never break a screen.
+ */
+const PROTECT_RE = /<(code|pre|tg-spoiler|a|tg-emoji)\b[^>]*>[\s\S]*?<\/\1>|<span class="tg-spoiler">[\s\S]*?<\/span>/gi;
+
+function protect(html: string): { text: string; kept: string[] } {
+  const kept: string[] = [];
+  const text = html
+    .replace(PROTECT_RE, (m) => { kept.push(m); return `<span translate="no">§${kept.length - 1}§</span>`; })
+    .replace(/\n/g, "<br>");
+  return { text, kept };
+}
+
+function restore(out: string, kept: string[]): string | null {
+  let missing = false;
+  const back = out
+    .replace(/<span translate="no">\s*§\s*(\d+)\s*§\s*<\/span>/g, (_m, n: string) => kept[Number(n)] ?? ((missing = true), ""))
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, " ");
+  // Every protected piece must be back, exactly once — otherwise use the original.
+  if (missing || kept.some((k) => !back.includes(k))) return null;
+  return back;
+}
+
+export async function translateTelegram(html: string, labels: string[], locale: string): Promise<{ html: string; labels: string[] }> {
+  const original = { html, labels };
+  if (!locale || locale === "en") return original;
+  const c = await creds();
+  if (c.provider === "none" || !c.provider) return original;
+  try {
+    const p = protect(html);
+    const [tHtml] = html.trim() ? await translateMany([p.text], locale, "html") : [""];
+    const back = html.trim() ? restore(tHtml ?? p.text, p.kept) : html;
+    const tLabels = labels.length ? await translateMany(labels, locale, "text") : [];
+    return { html: back ?? html, labels: tLabels.length === labels.length ? tLabels : labels };
+  } catch {
+    return original;
+  }
+}
+
+/** Is auto-translation switched on (a provider chosen)? Cached 60 s. */
+export async function translationEnabled(): Promise<boolean> {
+  const c = await creds().catch(() => null);
+  return Boolean(c && c.provider && c.provider !== "none" && (c.provider === "libre" || c.key));
+}
+
+/** Admin 🧪: translate a sample sentence now (bypasses the cache). */
+export async function testTranslation(locale: string): Promise<{ ok: boolean; text: string }> {
+  const c = await creds();
+  credsCache = null;
+  const r = await callProvider(["Your order has been delivered. Thank you for shopping with us!"], locale, await creds(), "text");
+  return r?.[0] ? { ok: true, text: r[0] } : { ok: false, text: lastError ?? `No answer from ${c.provider}` };
 }

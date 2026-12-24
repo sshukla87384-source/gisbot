@@ -24,7 +24,8 @@ export interface StartEffect {
 }
 
 const KEY = "ui.start_effect";
-const DEFAULT: StartEffect = { effect: "party", every: true, onDelivery: "party" };
+// Off by default (the owner found the full-screen pop-up too much); switch on in Admin → 🎨 → 🎆 Screen effects.
+const DEFAULT: StartEffect = { effect: "off", every: false, onDelivery: "off" };
 let cache: { at: number; v: StartEffect } | null = null;
 
 const isKey = (v: unknown): v is EffectKey | "off" => v === "off" || (typeof v === "string" && v in MESSAGE_EFFECTS);

@@ -1,12 +1,35 @@
 /** Minimal i18n for the customer-facing bot. Falls back to English. */
 export type Locale = "en" | "hi" | "ar" | "es" | "pt" | "zh";
-export const LOCALES: Array<{ code: Locale; label: string }> = [
+/**
+ * Languages a customer can pick. The six with their own dictionary are
+ * hand-written; every screen in ANY of these is translated by the provider
+ * set in Admin → 🌐 Auto-Translate (Google covers all of them).
+ */
+export const LOCALES: Array<{ code: string; label: string }> = [
   { code: "en", label: "🇬🇧 English" },
   { code: "hi", label: "🇮🇳 हिन्दी" },
+  { code: "bn", label: "🇧🇩 বাংলা" },
+  { code: "ur", label: "🇵🇰 اردو" },
   { code: "ar", label: "🇸🇦 العربية" },
   { code: "es", label: "🇪🇸 Español" },
   { code: "pt", label: "🇧🇷 Português" },
+  { code: "fr", label: "🇫🇷 Français" },
+  { code: "de", label: "🇩🇪 Deutsch" },
+  { code: "it", label: "🇮🇹 Italiano" },
+  { code: "ru", label: "🇷🇺 Русский" },
+  { code: "uk", label: "🇺🇦 Українська" },
+  { code: "tr", label: "🇹🇷 Türkçe" },
+  { code: "fa", label: "🇮🇷 فارسی" },
+  { code: "id", label: "🇮🇩 Bahasa Indonesia" },
+  { code: "ms", label: "🇲🇾 Bahasa Melayu" },
+  { code: "vi", label: "🇻🇳 Tiếng Việt" },
+  { code: "th", label: "🇹🇭 ไทย" },
+  { code: "tl", label: "🇵🇭 Filipino" },
   { code: "zh", label: "🇨🇳 中文" },
+  { code: "ja", label: "🇯🇵 日本語" },
+  { code: "ko", label: "🇰🇷 한국어" },
+  { code: "nl", label: "🇳🇱 Nederlands" },
+  { code: "pl", label: "🇵🇱 Polski" },
 ];
 
 type Dict = Record<string, string>;

@@ -22,7 +22,8 @@ function apiBase(): string | null {
 /** The web shop's home page, or null when the server has no public https address. */
 export function webShopBaseUrl(): string | null {
   const d = shopDomain();
-  if (d) return `https://${d}/`;
+  // On its own domain the store lives at /re-sellers ("/" is the landing page).
+  if (d) return `https://${d}/re-sellers`;
   const api = apiBase();
   return api ? `${api}/shop` : null;
 }
@@ -35,7 +36,7 @@ export function isWebShopUrl(url: string | null | undefined): boolean {
   const host = u.hostname.toLowerCase();
   const path = u.pathname.replace(/\/+$/, "");
   const d = shopDomain();
-  if (d && (host === d || host === `www.${d}`) && path === "") return true;
+  if (d && (host === d || host === `www.${d}`) && (path === "" || path === "/re-sellers" || path === "/resellers")) return true;
   const api = apiBase();
   if (api) {
     try { if (new URL(api).hostname.toLowerCase() === host && path === "/shop") return true; } catch { /* ignore */ }

@@ -1264,7 +1264,8 @@ export function apiDocsView(): View {
 
 export function languageView(user: BotUser): View {
   const kb = new InlineKeyboard();
-  for (const l of LOCALES) kb.text(l.label, cb("lang", "set", l.code)).row();
+  // Two per row: 24 languages would be a very long column.
+  LOCALES.forEach((l, i) => { kb.text(`${user.locale === l.code ? "✅ " : ""}${l.label}`, cb("lang", "set", l.code)); if (i % 2 === 1) kb.row(); });
   backToMenuRow(kb);
   return { text: t(user.locale, "lang_title"), kb };
 }

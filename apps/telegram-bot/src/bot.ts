@@ -173,6 +173,7 @@ import { flowEnd, flowRemember, flowSetCard, flowStart, flowStep } from "./flow.
 import { addWebImageFromAdmin, adminCommand, askReAddBlocked, handleAdminCallback, handleAdminDocument, handleAdminText, isBotAdmin, notifyAdminsForApproval, setProductImageFromFileId } from "./admin.js";
 import { ERROR_COPY, escapeHtml, fmt } from "./ui.js";
 import { QUICK_BAR_RE, QUICK_BAR_VERSION, quickBarKeyboard, sbtn } from "./keyboard.js";
+import { autoTranslate } from "./translate-mw.js";
 import { LOCALES, t } from "./i18n.js";
 import { withPurchaseAnimation, successCard, num } from "./premium.js";
 import { e as pe, networkEmoji } from "./emoji.js";
@@ -498,6 +499,9 @@ export function createBot(): Bot<Ctx> {
     }
     await next();
   });
+
+  // 🌐 Every screen in the customer's language (when a translation provider is set).
+  bot.use(autoTranslate());
 
   // Telegram rejects messages with custom emoji the bot doesn't own. Strip
   // <tg-emoji> tags back to their fallback glyph so the message still sends.
