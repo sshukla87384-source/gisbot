@@ -6,6 +6,10 @@ import { webhookCallback } from "grammy";
 import { createBot } from "./bot.js";
 import { setDynamicEmojis } from "./emoji.js";
 import { consoleKeyOk, runAdminConsole } from "./console.js";
+import { installLogRedaction } from "@gis/shared";
+
+// Scrub secrets (tokens, keys, decrypted values) from every log line before anything else runs.
+installLogRedaction();
 
 async function main(): Promise<void> {
   const config = loadConfig();

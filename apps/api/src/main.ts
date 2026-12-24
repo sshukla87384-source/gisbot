@@ -10,6 +10,10 @@ import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import { AppModule } from "./app.module.js";
 import { DeveloperModule } from "./modules/developer.module.js";
+import { installLogRedaction } from "@gis/shared";
+
+// Scrub secrets (tokens, keys, decrypted values) from every log line before anything else runs.
+installLogRedaction();
 
 async function bootstrap(): Promise<void> {
   const config = loadConfig();

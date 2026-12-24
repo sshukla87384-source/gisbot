@@ -23,10 +23,17 @@ COMPOSE="docker compose --env-file .env -f infrastructure/docker/compose.prod.ym
 # The domain itself only (not www): a www name that points elsewhere would
 # make the whole request fail.
 DOMAINS=(-d "${SHOP_DOMAIN}")
+# www. is added only when it points to the SAME server as the domain itself.
+APEX_IP="$(getent ahostsv4 "${SHOP_DOMAIN}" 2>/dev/null | awk 'NR==1{print $1}')"
+WWW_IP="$(getent ahostsv4 "www.${SHOP_DOMAIN}" 2>/dev/null | awk 'NR==1{print $1}')"
+if [ -n "$APEX_IP" ] && [ "$APEX_IP" = "$WWW_IP" ]; then
+  DOMAINS+=(-d "www.${SHOP_DOMAIN}")
+  echo "==> www.${SHOP_DOMAIN} points here too — including it"
+fi
 
 echo "==> Requesting certificate for ${SHOP_DOMAIN}"
 $COMPOSE run --rm --entrypoint certbot certbot certonly --webroot -w /var/www/certbot \
-  "${DOMAINS[@]}" --email "${EMAIL}" --agree-tos --no-eff-email --cert-name "${SHOP_DOMAIN}"
+  "${DOMAINS[@]}" --email "${EMAIL}" --agree-tos --no-eff-email --cert-name "${SHOP_DOMAIN}" --expand --non-interactive
 
 echo "==> Cert obtained. Re-deploying with the shop domain on."
 ./infrastructure/scripts/deploy.sh "${1:-full}"

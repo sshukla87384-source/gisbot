@@ -28,6 +28,10 @@ import { Api, GrammyError, InputFile } from "grammy";
 import { Resend } from "resend";
 import { startCronJobs } from "./cron.js";
 import { startWebhookServer } from "./webhook-server.js";
+import { installLogRedaction } from "@gis/shared";
+
+// Scrub secrets (tokens, keys, decrypted values) from every log line before anything else runs.
+installLogRedaction();
 
 /**
  * Background worker (Architecture doc §3.3-3.4):

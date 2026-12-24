@@ -178,6 +178,8 @@ import {
   webShopBaseUrl,
   loadMailSettings,
   saveMailSettings,
+  directMailDnsRecords,
+  serverPtr,
   sendMailNow,
   checkMailDomain,
   getGoogleCreds,
@@ -1308,7 +1310,9 @@ async function webMailView(ctx: Ctx): Promise<void> {
   const [m, g] = await Promise.all([loadMailSettings(true), getGoogleCreds(true)]);
   const url = webShopUrl();
   const kb = new InlineKeyboard();
-  kb.add(sbtn("⚡ Quick: use my Gmail", cb("adm", "wmgmail"), "success")).row();
+  kb.add(sbtn("📮 Direct from this server (own domain, no mailbox)", cb("adm", "wmdirect"), "success")).row();
+  if (m.mode === "direct") kb.add(sbtn("📋 DNS records for direct email", cb("adm", "wmdirdns"), "primary")).row();
+  kb.text("⚡ Use my Gmail", cb("adm", "wmgmail")).row();
   kb.text("🏢 My domain / other SMTP", cb("adm", "wmsmtp")).text("🌐 Resend", cb("adm", "wmresend")).row();
   if (m.mode !== "none") {
     kb.add(sbtn("📨 Send a test email", cb("adm", "wmtest"), "primary")).row();
@@ -1321,6 +1325,7 @@ async function webMailView(ctx: Ctx): Promise<void> {
   const status = m.mode === "smtp"
     ? `✅ <b>On</b> — SMTP <code>${escapeHtml(m.host)}:${m.port}</code> as <code>${escapeHtml(m.from)}</code>${m.source === "env" ? " (from .env)" : ""}`
     : m.mode === "resend" ? `✅ <b>On</b> — Resend as <code>${escapeHtml(m.from)}</code>${m.source === "env" ? " (from .env)" : ""}`
+    : m.mode === "direct" ? `✅ <b>On</b> — 📮 direct from this server as <code>${escapeHtml(m.from)}</code> (DKIM <code>${escapeHtml(m.dkimSelector)}</code>)`
     : "❌ <b>Off</b> — the website shows only Telegram login until this is set.";
   await show(ctx, [
     "✉️ <b>Email & login setup</b>",
@@ -1330,7 +1335,8 @@ async function webMailView(ctx: Ctx): Promise<void> {
     "",
     "When email is on, the website offers <b>Continue with Email</b> (a 6-digit code from <i>your</i> address) and sends order emails. When Google keys are set, it adds <b>Continue with Google</b>.",
     "",
-    "<b>Easiest:</b> ⚡ Gmail — needs your Gmail and an <b>App Password</b> (Google Account → Security → 2-Step Verification → App passwords). Gmail already signs its mail (SPF/DKIM/DMARC), nothing to set in DNS.",
+    "<b>📮 Direct</b> (recommended for your own domain): this server signs and delivers the mail itself — no mailbox, no outside service. Add the 3 DNS records it shows (SPF, DKIM, DMARC) and set the server's reverse DNS (PTR).",
+    "<b>Gmail:</b> ⚡ Gmail — needs your Gmail and an <b>App Password</b> (Google Account → Security → 2-Step Verification → App passwords). Gmail already signs its mail (SPF/DKIM/DMARC), nothing to set in DNS.",
     "<b>Own domain</b> (you@yourshop.com): use your mail host's SMTP, then 🔎 Check SPF / DKIM / DMARC — it lists the exact DNS records to add.",
     "<b>Server blocks mail ports?</b> 🌐 Resend sends over HTTPS.",
     url ? `\nGoogle: in Google Cloud → Credentials → OAuth client (Web), add this redirect URI:\n<code>${escapeHtml(url.replace(/\/shop$/, ""))}/api/v1/shop/auth/google/callback</code>` : "",
@@ -1340,6 +1346,7 @@ async function webMailView(ctx: Ctx): Promise<void> {
 /** A friendly reason for a failed test email. */
 function mailErrorHelp(e: unknown, port?: number): string {
   const msg = String(e instanceof Error ? e.message : e);
+  if (/port 25/i.test(msg) || (/timeout|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH/i.test(msg) && port === undefined)) return "The server could not reach the other mail server on <b>port 25</b>. Your VPS provider may block it — ask their support to open outgoing port 25, or use 🌐 Resend meanwhile.";
   if (/timeout|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH|closed/i.test(msg)) return `Your server could not reach the mail server${port ? ` on port ${port}` : ""}. Many VPS hosts block mail ports — try port 587 (or 465), or use 🌐 Resend (sends over HTTPS).`;
   if (/AUTH|535|534|Username and Password|credentials/i.test(msg)) return "Wrong username or password. For Gmail use an <b>App Password</b> (16 letters), not your normal password — and 2-Step Verification must be on.";
   if (/ENOTFOUND|getaddrinfo/i.test(msg)) return "That mail server name doesn't exist — check the SMTP host.";
@@ -1354,7 +1361,7 @@ async function testMail(ctx: Ctx, to: string): Promise<void> {
     await sendMailNow({ to, subject: `${loadConfig().STORE_NAME} — test email ✅`, html: `<div style="font-family:Arial,sans-serif"><h2>It works ✅</h2><p>This is a test from <b>${store}</b>. Login codes and order emails will look like they come from here.</p></div>` });
     await ctx.reply(`✅ <b>Test email sent</b> to <code>${escapeHtml(to)}</code>. Check the inbox — and Spam. If it landed in Spam, tap 🔎 Check SPF / DKIM / DMARC.`, { parse_mode: "HTML" });
   } catch (e) {
-    await ctx.reply(`❌ <b>Test failed</b>\n<code>${escapeHtml(String(e instanceof Error ? e.message : e).slice(0, 300))}</code>\n\n${mailErrorHelp(e, m.port)}`, { parse_mode: "HTML" });
+    await ctx.reply(`❌ <b>Test failed</b>\n<code>${escapeHtml(String(e instanceof Error ? e.message : e).slice(0, 300))}</code>\n\n${mailErrorHelp(e, m.mode === "direct" ? undefined : m.port)}`, { parse_mode: "HTML" });
   }
   await webMailView(ctx);
 }
@@ -5211,6 +5218,45 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
       ctx.session.awaiting = "admin_mail_smtp";
       await askStep(ctx, "🏢 <b>Your SMTP</b>\n\nSend five lines:\n<code>smtp.yourhost.com\n465\nlogin@yourshop.com\npassword\nno-reply@yourshop.com</code>\n\nHost, port (465 or 587), login, password, and the address customers see. Examples: Zoho <code>smtp.zoho.in</code> · Hostinger <code>smtp.hostinger.com</code> · Brevo <code>smtp-relay.brevo.com</code> (587). I delete your message right after reading it.");
       return;
+    case "wmdirect": {
+      ctx.session.awaiting = "admin_mail_direct";
+      const cur = await loadMailSettings(true);
+      await askStep(ctx, [
+        "📮 <b>Direct email from this server</b>",
+        "",
+        "Send the sender address (on your domain), optionally with a name:",
+        `<code>${escapeHtml(loadConfig().STORE_NAME.replace(/[<>"]/g, ""))} &lt;no-reply@yourshop.com&gt;</code>`,
+        "",
+        "The server makes its own DKIM signing key (kept encrypted), then shows the exact DNS records to add. No password needed.",
+        cur.mode === "direct" ? `\nNow: <code>${escapeHtml(cur.from)}</code> — the DKIM key stays the same if you change the address.` : "",
+      ].filter(Boolean).join("\n"));
+      return;
+    }
+    case "wmdirdns": {
+      const d = await directMailDnsRecords().catch(() => null);
+      if (!d) { flash(ctx, "Set up 📮 Direct first."); return webMailView(ctx); }
+      const ptr = d.ip ? await serverPtr(d.ip) : [];
+      const ptrOk = ptr.some((h) => h.replace(/\.$/, "").toLowerCase() === d.helo);
+      const kb2 = new InlineKeyboard().text("🔎 Check DNS now", cb("adm", "wmdns")).text("📨 Test", cb("adm", "wmtest")).row().text("◀️ Back", cb("adm", "wmail"));
+      await show(ctx, [
+        `📋 <b>DNS for direct email — ${escapeHtml(d.domain)}</b>`,
+        "",
+        "Add these in the domain's DNS (Hostinger → Domains → DNS / Nameservers):",
+        "",
+        `1️⃣ <b>SPF</b> — type TXT, name <code>@</code>\n<code>${escapeHtml(d.spf)}</code>`,
+        `<i>(only one SPF per domain — if one exists, edit it)</i>`,
+        "",
+        `2️⃣ <b>DKIM</b> — type TXT, name <code>${escapeHtml(d.dkimName)}</code>\n<code>${escapeHtml(d.dkimValue)}</code>`,
+        "",
+        `3️⃣ <b>DMARC</b> — type TXT, name <code>_dmarc</code>\n<code>${escapeHtml(d.dmarc)}</code>`,
+        "",
+        `4️⃣ <b>Reverse DNS (PTR)</b> of the server IP <code>${escapeHtml(d.ip ?? "?")}</code> → <code>${escapeHtml(d.helo)}</code>`,
+        ptrOk ? "✅ already set" : `❌ now: <code>${escapeHtml(ptr.join(", ") || "none")}</code> — set it in the VPS panel (Hostinger → VPS → Settings → PTR record). Gmail/Outlook want this.`,
+        "",
+        "Also: the server must be allowed to send on <b>port 25</b> — 📨 Test tells you at once.",
+      ].join("\n"), kb2, true);
+      return;
+    }
     case "wmresend":
       ctx.session.awaiting = "admin_mail_resend";
       await askStep(ctx, "🌐 <b>Resend</b> (resend.com — free 3 000 emails/month)\n\nAdd and verify your domain there first, then send two lines:\n<code>re_xxxxxxxxxxxx\nno-reply@yourshop.com</code>\n\nAPI key, and an address on the verified domain. I delete your message right after reading it.");
@@ -6124,6 +6170,20 @@ export async function handleAdminText(ctx: Ctx, awaiting: NonNullable<Ctx["sessi
       return true;
     }
     await addWebImageFromAdmin(ctx, { url });
+    return true;
+  }
+  if (awaiting === "admin_mail_direct") {
+    const raw = text.trim().replace(/[\r\n]+/g, " ");
+    const addr = (raw.match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] ?? raw).trim();
+    if (!/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(addr) || /@(gmail|googlemail|yahoo|outlook|hotmail|live|icloud)\./i.test(addr)) {
+      ctx.session.awaiting = awaiting;
+      await ctx.reply("⚠️ Send an address on <b>your own domain</b>, e.g. <code>no-reply@yourshop.com</code> (Gmail/Outlook addresses can't be sent directly).", { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("✖️ Cancel", cb("adm", "wmail")) });
+      return true;
+    }
+    const name = (raw.includes("<") ? raw.slice(0, raw.indexOf("<")) : "").replace(/["<>]/g, "").trim() || loadConfig().STORE_NAME.replace(/[<>"]/g, "");
+    await saveMailSettings({ mode: "direct", from: `${name} <${addr.toLowerCase()}>` });
+    await ctx.reply("💾 Saved — this server will sign and send mail itself. Now add the DNS records below, then 📨 Test.");
+    await handleAdminCallback(ctx, "wmdirdns", []);
     return true;
   }
   if (awaiting === "admin_mail_gmail" || awaiting === "admin_mail_smtp" || awaiting === "admin_mail_resend" || awaiting === "admin_google_keys") {

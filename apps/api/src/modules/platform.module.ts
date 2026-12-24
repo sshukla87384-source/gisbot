@@ -1,4 +1,4 @@
-import { SECRET_SETTING_KEYS } from "@gis/core";
+import { SECRET_SETTING_KEYS, PANEL_HIDDEN_SETTING_KEYS, containsMask, maskSecretFields } from "@gis/core";
 import { prisma } from "@gis/database";
 import { Body, Controller, Get, Module, Patch, Query, Req } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
@@ -34,14 +34,17 @@ export class PlatformController {
   async settings() {
     // Seeds, passcodes and API keys never leave the database — not even to an admin browser.
     const rows = await prisma.setting.findMany({ orderBy: { key: "asc" } });
-    return rows.filter((r) => !SECRET_SETTING_KEYS.test(r.key));
+    return rows
+      .filter((r) => !SECRET_SETTING_KEYS.test(r.key) && !PANEL_HIDDEN_SETTING_KEYS.test(r.key))
+      .map((r) => ({ ...r, value: maskSecretFields(r.value) }));
   }
 
   @RequirePermission("settings.write")
   @Patch("settings")
   async setSetting(@Body() body: unknown, @Req() req: ApiRequest) {
     const { key, value } = validate(settingBody, body);
-    if (SECRET_SETTING_KEYS.test(key)) throw new ApiError(403, "FORBIDDEN", "This setting can only be changed from the bot admin.");
+    if (SECRET_SETTING_KEYS.test(key) || PANEL_HIDDEN_SETTING_KEYS.test(key)) throw new ApiError(403, "FORBIDDEN", "This setting can only be changed from the bot admin (or Bot admin (full)).");
+    if (containsMask(value)) throw new ApiError(400, "MASKED_VALUE", "This value contains a hidden secret (••••) — change secrets from the bot admin instead.");
     const before = await prisma.setting.findUnique({ where: { key } });
     const s = await prisma.setting.upsert({
       where: { key },
@@ -68,7 +71,7 @@ export class PlatformController {
       prisma.auditLog.count({ where }),
       prisma.auditLog.findMany({ where, orderBy: list.orderBy, skip: list.skip, take: list.take }),
     ]);
-    return paginated(rows, list.page, list.perPage, total);
+    return paginated(rows.map((r) => ({ ...r, before: maskSecretFields(r.before), after: maskSecretFields(r.after) })), list.page, list.perPage, total);
   }
 }
 

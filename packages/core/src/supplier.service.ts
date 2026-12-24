@@ -35,6 +35,34 @@ export type AuthStyle = "x-api-key" | "bearer" | "apikey" | "x-api-token" | "que
 
 const AUTH_STYLES: AuthStyle[] = ["x-api-key", "bearer", "apikey", "x-api-token", "query"];
 
+
+/**
+ * 🔑 fetch() for requests that carry the supplier's API key. Browsers' fetch
+ * forwards custom headers (x-api-key, Api-Key…) across a redirect to ANOTHER
+ * site, so a moved or hijacked supplier URL could hand our key to a stranger.
+ * Redirects are followed by hand, only within the same host (http→https is
+ * fine); anything else is refused and the key never leaves.
+ */
+async function keyFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+  let url = new URL(String(input));
+  const host = url.hostname.toLowerCase();
+  for (let hop = 0; hop < 4; hop++) {
+    const res = await fetch(url, { ...init, redirect: "manual" });
+    if (res.status < 300 || res.status >= 400 || !res.headers.get("location")) return res;
+    const next = new URL(res.headers.get("location") as string, url);
+    if (next.hostname.toLowerCase() !== host || (url.protocol === "https:" && next.protocol !== "https:")) {
+      throw new Error(`Supplier URL redirected to another site (${next.hostname}) — refused, API key not sent. Update the supplier's base URL.`);
+    }
+    // 303 (and 301/302 after a POST) turn into a GET without a body, as browsers do.
+    if (res.status === 303 || ((res.status === 301 || res.status === 302) && init.method && init.method !== "GET")) {
+      const { body: _b, ...rest } = init;
+      init = { ...rest, method: "GET" };
+    }
+    url = next;
+  }
+  throw new Error("Supplier URL redirected too many times.");
+}
+
 function headersFor(style: AuthStyle, key: string): Record<string, string> {
   const base = { Accept: "application/json" };
   switch (style) {
@@ -106,7 +134,7 @@ export async function detectAuthStyle(s: SupplierRow, path = "/products", out?: 
   const tries = AUTH_STYLES.flatMap((style) => urlCandidates(s.baseUrl, probePath).map((url) => ({ style, url })));
   const statuses: number[] = [];
   const winner = await Promise.any(tries.map(async ({ style, url }) => {
-    const res = await fetch(withKeyParam(url, style, key), { headers: headersFor(style, key), signal: AbortSignal.timeout(8000) });
+    const res = await keyFetch(withKeyParam(url, style, key), { headers: headersFor(style, key), signal: AbortSignal.timeout(8000) });
     statuses.push(res.status);
     if (!res.ok) throw new Error(String(res.status));
     const text = await res.text();
@@ -143,7 +171,7 @@ async function supFetch(s: SupplierRow, path: string, init: RequestInit = {}, re
   let last: Response | null = null;
   for (const url of urlCandidates(s.baseUrl, path)) {
     if (ctx && expired(ctx) && last) break;
-    const res = await fetch(withKeyParam(url, style, key), { ...init, headers, signal: reqSignal(ctx) });
+    const res = await keyFetch(withKeyParam(url, style, key), { ...init, headers, signal: reqSignal(ctx) });
     if (res.status === 401 || res.status === 403) {
       // Wrong style, not a wrong key: find the right one ONCE per attempt, then
       // retry. If no style works the key itself is wrong — say so and stop,
@@ -563,7 +591,7 @@ async function isRvn(s: SupplierRow): Promise<boolean> {
   if (cfg?.kind === "generic") return false;
   if (!/roboticvn\./i.test(s.baseUrl) && !/\/api\/v2(\/|$)/i.test(s.baseUrl)) return false;
   try {
-    const res = await fetch(`${rvnRoot(s)}/api/v2/me?locale=en-US`, { headers: { Accept: "application/json", "x-api-key": decKey(s) }, signal: AbortSignal.timeout(10_000) });
+    const res = await keyFetch(`${rvnRoot(s)}/api/v2/me?locale=en-US`, { headers: { Accept: "application/json", "x-api-key": decKey(s) }, signal: AbortSignal.timeout(10_000) });
     const text = await res.text().catch(() => "");
     // A JSON answer at /api/v2/me (even "bad key") means this IS that API.
     if (looksJson(text) || /roboticvn\./i.test(s.baseUrl)) {
@@ -577,7 +605,7 @@ async function isRvn(s: SupplierRow): Promise<boolean> {
 
 async function rvnFetch(s: SupplierRow, path: string, init: RequestInit = {}, timeoutMs = 15_000): Promise<{ status: number; ok: boolean; text: string; json: any }> {
   const url = `${rvnRoot(s)}${path}${path.includes("?") ? "&" : "?"}locale=en-US`;
-  const res = await fetch(url, {
+  const res = await keyFetch(url, {
     ...init,
     headers: { Accept: "application/json", "Accept-Language": "en-US", "x-api-key": decKey(s), ...(init.headers as Record<string, string> | undefined) },
     signal: AbortSignal.timeout(timeoutMs),
@@ -914,7 +942,7 @@ async function probeProducts(s: SupplierRow, opts: { deadlineMs?: number } = {})
         const url = `${(doc.baseUrl ?? s.baseUrl).replace(/\/+$/, "")}${attempt}`;
         // A timeout here too: this fetch had none, so a stalled supplier hung
         // for the runtime's 5-minute default — "loading forever".
-        const res = await fetch(withKeyParam(url, styleOf(s), decKey(s)), { headers: authHeaders(decKey(s), styleOf(s)), signal: reqSignal(ctx) });
+        const res = await keyFetch(withKeyParam(url, styleOf(s), decKey(s)), { headers: authHeaders(decKey(s), styleOf(s)), signal: reqSignal(ctx) });
         const text = await res.text().catch(() => "");
         if (!res.ok) { note(`docs ${attempt} → HTTP ${res.status} ${text.slice(0, 100)}`); if (res.status === 404) break; continue; }
         let json: any; try { json = JSON.parse(text); } catch { lastRaw = text.slice(0, 400); continue; }
@@ -926,7 +954,7 @@ async function probeProducts(s: SupplierRow, opts: { deadlineMs?: number } = {})
         const products = parseDoc(json);
         if (products.length > 0) {
           const full = await completeCatalogue({ json, products }, async (q) => {
-            const r2 = await fetch(withKeyParam(`${url}${url.includes("?") ? "&" : "?"}${q}`, styleOf(s), decKey(s)), { headers: authHeaders(decKey(s), styleOf(s)), signal: reqSignal(ctx) });
+            const r2 = await keyFetch(withKeyParam(`${url}${url.includes("?") ? "&" : "?"}${q}`, styleOf(s), decKey(s)), { headers: authHeaders(decKey(s), styleOf(s)), signal: reqSignal(ctx) });
             return r2.ok ? JSON.parse(await r2.text()) : null;
           }, parseDoc);
           return { products: full.products, complete: full.complete, path: `docs:${attempt}`, raw: text.slice(0, 400), note: "ok" };
@@ -1310,7 +1338,7 @@ export async function placeSupplierOrder(
       for (let attempt = 0; attempt < 4; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 2000));
         try {
-          const r2 = await fetch(`${root}${path}/${encodeURIComponent(orderNumber)}`, { headers: authHeaders(decKey(s), styleOf(s)), signal: AbortSignal.timeout(10_000) });
+          const r2 = await keyFetch(`${root}${path}/${encodeURIComponent(orderNumber)}`, { headers: authHeaders(decKey(s), styleOf(s)), signal: AbortSignal.timeout(10_000) });
           if (!r2.ok) continue;
           const j2 = JSON.parse(await r2.text()) as Record<string, unknown>;
           const body = (j2.data && typeof j2.data === "object" ? j2.data : j2) as Record<string, unknown>;
@@ -1328,7 +1356,7 @@ export async function placeSupplierOrder(
         // still being processed" is a busy signal, not a refusal — two of our
         // customers buying from the same vendor at once used to fail here.
         for (let attempt = 0; attempt < 4; attempt++) {
-          res = await fetch(`${root}${path}`, { method: "POST", headers: hdrs, body: JSON.stringify({ variantId: variantRef, quantity: qty }), signal: AbortSignal.timeout(20_000) });
+          res = await keyFetch(`${root}${path}`, { method: "POST", headers: hdrs, body: JSON.stringify({ variantId: variantRef, quantity: qty }), signal: AbortSignal.timeout(20_000) });
           text = await res.text().catch(() => "");
           if (res.status === 409 && /PURCHASE_IN_PROGRESS|IDEMPOTENCY_IN_FLIGHT|in progress|being processed/i.test(text) && attempt < 3) {
             await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
@@ -1585,7 +1613,7 @@ export async function normalizeSupplierBase(supplierId: string): Promise<{ chang
   await prisma.supplier.update({ where: { id: supplierId }, data: { baseUrl: stripped } });
   for (const u of specUrls) {
     try {
-      const res = await fetch(withKeyParam(u, styleOf(sup), decKey(sup)), { headers: authHeaders(decKey(sup), styleOf(sup)), signal: AbortSignal.timeout(8000) });
+      const res = await keyFetch(withKeyParam(u, styleOf(sup), decKey(sup)), { headers: authHeaders(decKey(sup), styleOf(sup)), signal: AbortSignal.timeout(8000) });
       if (!res.ok) continue;
       const body = await res.text();
       if (!/"paths"\s*:/.test(body)) continue;
@@ -2463,7 +2491,7 @@ export async function autoFetchSupplierDocs(supplierId: string): Promise<{ ok: b
   for (const path of DOC_PATHS) {
     const url = `${origin}${path}`;
     try {
-      const res = await fetch(url, {
+      const res = await keyFetch(url, {
         headers: { ...authHeaders(decKey(sup), styleOf(sup)), Accept: "text/plain,application/json,text/html" },
         signal: AbortSignal.timeout(8000),
       });

@@ -1,4 +1,5 @@
 export * from "./crypto.js";
+export * from "./redact.js";
 export * from "./money.js";
 export * from "./callback.js";
 export * from "./duration.js";

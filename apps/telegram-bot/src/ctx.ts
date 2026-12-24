@@ -41,7 +41,7 @@ export interface SessionData {
     | "admin_feed_emoji"
     | "admin_mail_gmail"
     | "admin_mail_smtp"
-    | "admin_mail_resend"
+    | "admin_mail_resend" | "admin_mail_direct"
     | "admin_mail_test"
     | "admin_google_keys"
     | "admin_p_webimg"

@@ -401,3 +401,33 @@ export async function miniAppReachableUrl(): Promise<string | null> {
  * validate, and through the stricter permission the features API demands.
  */
 export const SECRET_SETTING_KEYS = /^(terminal\.seed|bot\.admin_passcode|admin\.totp.*|admin\.always|admin\.agents|referral\.milestones|translate\.api|binance\.api|nowpayments\.api|upi\.provider.*|bharatpe.*|web\.admin.*)$/;
+
+/**
+ * The generic web Settings editor hides (and refuses to write) MORE than the
+ * backup leaves out: anything holding a key/password (mail, Google, reseller
+ * webhook signing secrets) or deciding where money or delivered keys go
+ * (crypto terminal payout addresses, networks, reseller webhook URLs, backups).
+ * Those change only through their own screens (bot admin / Bot admin (full)).
+ */
+export const PANEL_HIDDEN_SETTING_KEYS = /^(mail\..*|web\.google|api\.webhook\..*|terminal\..*|crypto\.networks|backup\..*|upi\..*|payments\.rails|supplier.*|smtp.*)$/;
+
+const SECRETISH_FIELD = /(secret|pass(word)?|token|api_?key|apikey|seed|mnemonic|private|priv_?key|enc$|encrypted|signing|credential|otp|totp)/i;
+
+/** Deep copy with every secret-looking field replaced by "••••" — last line of defence for anything shown to a browser. */
+export function maskSecretFields(v: unknown, depth = 0): unknown {
+  if (depth > 8 || v === null || typeof v !== "object") return v;
+  if (Array.isArray(v)) return v.map((x) => maskSecretFields(x, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    out[k] = SECRETISH_FIELD.test(k) && x !== null && x !== "" && typeof x !== "boolean" && typeof x !== "number" ? "••••" : maskSecretFields(x, depth + 1);
+  }
+  return out;
+}
+
+/** True when a value someone wants to save still carries a "••••" mask (saving it would wipe the real secret). */
+export function containsMask(v: unknown, depth = 0): boolean {
+  if (depth > 8) return false;
+  if (typeof v === "string") return v.includes("••••");
+  if (v && typeof v === "object") return Object.values(v as Record<string, unknown>).some((x) => containsMask(x, depth + 1));
+  return false;
+}

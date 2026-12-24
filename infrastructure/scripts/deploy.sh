@@ -58,8 +58,13 @@ SHOP_DOMAIN="${SHOP_DOMAIN%%#*}"; SHOP_DOMAIN="${SHOP_DOMAIN//[[:space:]]/}"
 SHOP_DOMAIN="${SHOP_DOMAIN//\"/}"; SHOP_DOMAIN="${SHOP_DOMAIN//\'/}"
 SHOP_DOMAIN="${SHOP_DOMAIN#https://}"; SHOP_DOMAIN="${SHOP_DOMAIN#http://}"; SHOP_DOMAIN="${SHOP_DOMAIN%%/*}"
 HAS_SHOP_CERT=0
+HAS_SHOP_WWW=0
 if [ -n "$SHOP_DOMAIN" ] && docker run --rm -v gis_certbot_certs:/c alpine test -d "/c/live/${SHOP_DOMAIN}" 2>/dev/null; then
   HAS_SHOP_CERT=1
+  # Does the certificate also cover www.<domain>? (certbot lists its names in the renewal file.)
+  if docker run --rm -v gis_certbot_certs:/c alpine grep -q "www.${SHOP_DOMAIN}" "/c/renewal/${SHOP_DOMAIN}.conf" 2>/dev/null; then
+    HAS_SHOP_WWW=1
+  fi
 fi
 
 echo "==> Rendering nginx config for ${NGINX_DOMAIN} (root cert: ${HAS_ROOT_CERT}, shop domain: ${SHOP_DOMAIN:-none} cert: ${HAS_SHOP_CERT})"
@@ -68,6 +73,9 @@ echo "==> Rendering nginx config for ${NGINX_DOMAIN} (root cert: ${HAS_ROOT_CERT
 # left the running nginx reading the old copy for ever.
 RENDER_TMP="$(mktemp)"
 sed -e "s/__DOMAIN__/${NGINX_DOMAIN}/g" -e "s/__SHOP_DOMAIN__/${SHOP_DOMAIN:-shop.invalid}/g" infrastructure/nginx/gis.conf > "$RENDER_TMP"
+if [ "$HAS_SHOP_WWW" != "1" ]; then
+  sed -i '/# >>> SHOP_WWW/,/# <<< SHOP_WWW/d' "$RENDER_TMP"
+fi
 if [ "$HAS_SHOP_CERT" != "1" ]; then
   sed -i '/# >>> SHOP_DOMAIN/,/# <<< SHOP_DOMAIN/d' "$RENDER_TMP"
   if [ -n "$SHOP_DOMAIN" ]; then echo "    (shop domain ${SHOP_DOMAIN} waits for its certificate — run get-shop-cert.sh)"; fi

@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { registerSecret } from "./redact.js";
 
 /**
  * App-layer AES-256-GCM encryption (Security doc §4).
@@ -64,7 +65,9 @@ export function decryptSecret(payload: string, keyMaterial: string | KeyRing): s
   const key = keyFromHex(masterKeyHex);
   const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(nonceB64!, "base64"));
   decipher.setAuthTag(Buffer.from(tagB64!, "base64"));
-  return Buffer.concat([decipher.update(Buffer.from(ctB64!, "base64")), decipher.final()]).toString("utf8");
+  const plain = Buffer.concat([decipher.update(Buffer.from(ctB64!, "base64")), decipher.final()]).toString("utf8");
+  registerSecret(plain); // never let a decrypted value reach a log line
+  return plain;
 }
 
 export function sha256Hex(input: string): string {
