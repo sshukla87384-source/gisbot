@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { loadConfig } from "@gis/config";
 import { ensureDbObjects, prisma } from "@gis/database";
-import { getRedis, getCustomEmojiRegistry, primeFxRate, getPromoFlags, rememberBotUsername } from "@gis/core";
+import { getRedis, getCustomEmojiRegistry, primeFxRate, getPromoFlags, rememberBotUsername, primeMailSettings, primeGoogleLogin } from "@gis/core";
 import { webhookCallback } from "grammy";
 import { createBot } from "./bot.js";
 import { setDynamicEmojis } from "./emoji.js";
@@ -15,6 +15,8 @@ async function main(): Promise<void> {
   try { setDynamicEmojis(await getCustomEmojiRegistry()); } catch { /* non-fatal */ }
   // Load the admin-set INR<->USDT rate before serving any request.
   try { await primeFxRate(); } catch { /* falls back to the default */ }
+  await primeMailSettings().catch(() => undefined);
+  await primeGoogleLogin().catch(() => undefined);
   try { await getPromoFlags(); } catch { /* defaults to all on */ }
   await bot.api.setMyCommands([
     { command: "start", description: "Open the store" },

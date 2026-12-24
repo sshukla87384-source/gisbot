@@ -30,6 +30,7 @@ import {
   linkBotUserToAccount,
   createBotLogin,
   googleLoginAvailable,
+  getGoogleCreds,
   takeBotLogin,
   type TelegramLogin,
 } from "@gis/core";
@@ -250,8 +251,9 @@ export class WebShopController {
     const state = randomBytes(24).toString("hex");
     await getRedis().set(`gst:${state}`, JSON.stringify({ back, ref: ref && /^[A-Za-z0-9_-]{3,40}$/.test(ref) ? ref : null }), "EX", 600);
     res.cookie("gis_gst", state, { httpOnly: true, secure: loadConfig().NODE_ENV === "production", sameSite: "lax", path: "/api/v1/shop/auth/google", maxAge: 600_000 });
+    const gc = await getGoogleCreds();
     const q = new URLSearchParams({
-      client_id: loadConfig().GOOGLE_CLIENT_ID ?? "",
+      client_id: gc.id,
       redirect_uri: `${origin}/api/v1/shop/auth/google/callback`,
       response_type: "code",
       scope: "openid email profile",
@@ -273,12 +275,12 @@ export class WebShopController {
     await getRedis().del(`gst:${state}`).catch(() => undefined);
     if (!raw) { fail("google_expired"); return; }
     const st = JSON.parse(raw) as { back: string; ref: string | null };
-    const cfg = loadConfig();
+    const gc = await getGoogleCreds();
     try {
       const tr = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ code: code.slice(0, 2048), client_id: cfg.GOOGLE_CLIENT_ID ?? "", client_secret: cfg.GOOGLE_CLIENT_SECRET ?? "", redirect_uri: `${origin}/api/v1/shop/auth/google/callback`, grant_type: "authorization_code" }),
+        body: new URLSearchParams({ code: code.slice(0, 2048), client_id: gc.id, client_secret: gc.secret, redirect_uri: `${origin}/api/v1/shop/auth/google/callback`, grant_type: "authorization_code" }),
         signal: AbortSignal.timeout(15_000),
       });
       const tok = (await tr.json().catch(() => ({}))) as { id_token?: string };
@@ -290,7 +292,7 @@ export class WebShopController {
       const okIss = claims.iss === "https://accounts.google.com" || claims.iss === "accounts.google.com";
       const verified = claims.email_verified === true || claims.email_verified === "true";
       const email = normalizeEmail(claims.email ?? "");
-      if (!tr.ok || claims.aud !== cfg.GOOGLE_CLIENT_ID || !okIss || !claims.exp || claims.exp * 1000 < Date.now() || !verified || !email) { fail("google_failed", st.back); return; }
+      if (!tr.ok || claims.aud !== gc.id || !okIss || !claims.exp || claims.exp * 1000 < Date.now() || !verified || !email) { fail("google_failed", st.back); return; }
       // Already signed in (e.g. with Telegram)? Add this Google email to that account.
       const current = await webSessionUser(this.cookie(req)).catch(() => null);
       if (current) {

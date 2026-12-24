@@ -176,6 +176,12 @@ import {
   removeLinkedChat,
   getShopWebsite,
   webShopBaseUrl,
+  loadMailSettings,
+  saveMailSettings,
+  sendMailNow,
+  checkMailDomain,
+  getGoogleCreds,
+  saveGoogleCreds,
   emailLoginAvailable,
   isWebShopUrl,
   setShopWebsite,
@@ -1297,6 +1303,62 @@ export async function addWebImageFromAdmin(ctx: Ctx, src: { fileId?: string; url
   if (r.count >= 8) { ctx.session.awaiting = null; await webImagesView(ctx, productId); }
 }
 
+/** ✉️ How the shop sends email (login codes, order emails) + Google login keys. */
+async function webMailView(ctx: Ctx): Promise<void> {
+  const [m, g] = await Promise.all([loadMailSettings(true), getGoogleCreds(true)]);
+  const url = webShopUrl();
+  const kb = new InlineKeyboard();
+  kb.add(sbtn("⚡ Quick: use my Gmail", cb("adm", "wmgmail"), "success")).row();
+  kb.text("🏢 My domain / other SMTP", cb("adm", "wmsmtp")).text("🌐 Resend", cb("adm", "wmresend")).row();
+  if (m.mode !== "none") {
+    kb.add(sbtn("📨 Send a test email", cb("adm", "wmtest"), "primary")).row();
+    kb.text("🔎 Check SPF / DKIM / DMARC", cb("adm", "wmdns")).row();
+  }
+  kb.text(g.id ? "🔑 Change Google login keys" : "🔑 Add Google login keys", cb("adm", "wmgoogle")).row();
+  if (m.source === "panel") kb.text("🗑 Remove email settings", cb("adm", "wmdel")).row();
+  if (g.id) kb.text("🗑 Remove Google keys", cb("adm", "wmgdel")).row();
+  kb.text("◀️ Back", cb("adm", "wshop"));
+  const status = m.mode === "smtp"
+    ? `✅ <b>On</b> — SMTP <code>${escapeHtml(m.host)}:${m.port}</code> as <code>${escapeHtml(m.from)}</code>${m.source === "env" ? " (from .env)" : ""}`
+    : m.mode === "resend" ? `✅ <b>On</b> — Resend as <code>${escapeHtml(m.from)}</code>${m.source === "env" ? " (from .env)" : ""}`
+    : "❌ <b>Off</b> — the website shows only Telegram login until this is set.";
+  await show(ctx, [
+    "✉️ <b>Email & login setup</b>",
+    "",
+    `<b>Email:</b> ${status}`,
+    `<b>Google login:</b> ${g.id ? "✅ On" : "❌ Off"}`,
+    "",
+    "When email is on, the website offers <b>Continue with Email</b> (a 6-digit code from <i>your</i> address) and sends order emails. When Google keys are set, it adds <b>Continue with Google</b>.",
+    "",
+    "<b>Easiest:</b> ⚡ Gmail — needs your Gmail and an <b>App Password</b> (Google Account → Security → 2-Step Verification → App passwords). Gmail already signs its mail (SPF/DKIM/DMARC), nothing to set in DNS.",
+    "<b>Own domain</b> (you@yourshop.com): use your mail host's SMTP, then 🔎 Check SPF / DKIM / DMARC — it lists the exact DNS records to add.",
+    "<b>Server blocks mail ports?</b> 🌐 Resend sends over HTTPS.",
+    url ? `\nGoogle: in Google Cloud → Credentials → OAuth client (Web), add this redirect URI:\n<code>${escapeHtml(url.replace(/\/shop$/, ""))}/api/v1/shop/auth/google/callback</code>` : "",
+  ].filter(Boolean).join("\n"), kb, true);
+}
+
+/** A friendly reason for a failed test email. */
+function mailErrorHelp(e: unknown, port?: number): string {
+  const msg = String(e instanceof Error ? e.message : e);
+  if (/timeout|ETIMEDOUT|ECONNREFUSED|EHOSTUNREACH|closed/i.test(msg)) return `Your server could not reach the mail server${port ? ` on port ${port}` : ""}. Many VPS hosts block mail ports — try port 587 (or 465), or use 🌐 Resend (sends over HTTPS).`;
+  if (/AUTH|535|534|Username and Password|credentials/i.test(msg)) return "Wrong username or password. For Gmail use an <b>App Password</b> (16 letters), not your normal password — and 2-Step Verification must be on.";
+  if (/ENOTFOUND|getaddrinfo/i.test(msg)) return "That mail server name doesn't exist — check the SMTP host.";
+  if (/sender|from|domain|not verified|550|553|554/i.test(msg)) return "The mail server refused the From address — it must be an address that account may send as (for Resend: a verified domain).";
+  return "See the error above.";
+}
+
+async function testMail(ctx: Ctx, to: string): Promise<void> {
+  const m = await loadMailSettings(true);
+  const store = escapeHtml(loadConfig().STORE_NAME);
+  try {
+    await sendMailNow({ to, subject: `${loadConfig().STORE_NAME} — test email ✅`, html: `<div style="font-family:Arial,sans-serif"><h2>It works ✅</h2><p>This is a test from <b>${store}</b>. Login codes and order emails will look like they come from here.</p></div>` });
+    await ctx.reply(`✅ <b>Test email sent</b> to <code>${escapeHtml(to)}</code>. Check the inbox — and Spam. If it landed in Spam, tap 🔎 Check SPF / DKIM / DMARC.`, { parse_mode: "HTML" });
+  } catch (e) {
+    await ctx.reply(`❌ <b>Test failed</b>\n<code>${escapeHtml(String(e instanceof Error ? e.message : e).slice(0, 300))}</code>\n\n${mailErrorHelp(e, m.port)}`, { parse_mode: "HTML" });
+  }
+  await webMailView(ctx);
+}
+
 /** 🛒 Web shop: on/off, its address, and linking it to the bot's 🌐 buttons. */
 async function webShopAdminView(ctx: Ctx): Promise<void> {
   const [on, site] = await Promise.all([getWebShopEnabled(), getShopWebsite()]);
@@ -1305,6 +1367,7 @@ async function webShopAdminView(ctx: Ctx): Promise<void> {
   kb.add(sbtn(on ? "🟢 Web shop: ON — tap to close" : "🔴 Web shop: OFF — tap to open", cb("adm", "wshoptog"), on ? "success" : "danger")).row();
   if (url) kb.url("🌐 Open the web shop", url).row();
   if (url && site && !isWebShopUrl(site)) kb.text("🔗 Use it for the bot's 🌐 Website buttons", cb("adm", "wshoplink")).row();
+  kb.add(sbtn("✉️ Email & Google login setup", cb("adm", "wmail"), "primary")).row();
   kb.text("◀️ Back", cb("adm", "m_content"));
   await show(ctx, [
     "🛒 <b>Web shop</b>",
@@ -5139,6 +5202,51 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
     case "chans": return channelsView(ctx);
     case "wshop": return webShopAdminView(ctx);
     case "wshoptog": { await setWebShopEnabled(!(await getWebShopEnabled())); return webShopAdminView(ctx); }
+    case "wmail": return webMailView(ctx);
+    case "wmgmail":
+      ctx.session.awaiting = "admin_mail_gmail";
+      await askStep(ctx, "⚡ <b>Gmail</b>\n\nSend two lines:\n<code>yourname@gmail.com\nabcd efgh ijkl mnop</code>\n\nThe 2nd line is a Gmail <b>App Password</b> (Google Account → Security → 2-Step Verification → App passwords) — not your normal password. I delete your message right after reading it.");
+      return;
+    case "wmsmtp":
+      ctx.session.awaiting = "admin_mail_smtp";
+      await askStep(ctx, "🏢 <b>Your SMTP</b>\n\nSend five lines:\n<code>smtp.yourhost.com\n465\nlogin@yourshop.com\npassword\nno-reply@yourshop.com</code>\n\nHost, port (465 or 587), login, password, and the address customers see. Examples: Zoho <code>smtp.zoho.in</code> · Hostinger <code>smtp.hostinger.com</code> · Brevo <code>smtp-relay.brevo.com</code> (587). I delete your message right after reading it.");
+      return;
+    case "wmresend":
+      ctx.session.awaiting = "admin_mail_resend";
+      await askStep(ctx, "🌐 <b>Resend</b> (resend.com — free 3 000 emails/month)\n\nAdd and verify your domain there first, then send two lines:\n<code>re_xxxxxxxxxxxx\nno-reply@yourshop.com</code>\n\nAPI key, and an address on the verified domain. I delete your message right after reading it.");
+      return;
+    case "wmtest":
+      ctx.session.awaiting = "admin_mail_test";
+      await askStep(ctx, "📨 Send the email address to send a test to:");
+      return;
+    case "wmdns": {
+      const r = await checkMailDomain().catch(() => null);
+      if (!r) { flash(ctx, "Set up email first."); return webMailView(ctx); }
+      const kb2 = new InlineKeyboard().text("🔄 Check again", cb("adm", "wmdns")).row().text("◀️ Back", cb("adm", "wmail"));
+      if (r.freeMailbox) {
+        await show(ctx, `🔎 <b>${escapeHtml(r.domain)}</b>\n\n✅ A free mailbox (Gmail etc.) — its provider already signs your mail with SPF, DKIM and DMARC. Nothing to add in DNS.\n\n<i>Want mail from your own domain (no-reply@yourshop.com)? Use 🏢 My domain / other SMTP, then check again.</i>`, kb2, true);
+        return;
+      }
+      const L: string[] = [`🔎 <b>DNS check — ${escapeHtml(r.domain)}</b> (${escapeHtml(r.provider)})`, ""];
+      L.push(r.spf.ok ? `✅ <b>SPF</b> <code>${escapeHtml(r.spf.found ?? "")}</code>` : `❌ <b>SPF</b> ${r.spf.found ? `is <code>${escapeHtml(r.spf.found)}</code> — change it to:` : "missing — add:"}\n   TXT  <code>@</code>  <code>${escapeHtml(r.spf.want)}</code>`);
+      L.push(r.dkim.ok ? `✅ <b>DKIM</b> found (${r.dkim.found.map((x) => `${escapeHtml(x)}._domainkey`).join(", ")})` : `❌ <b>DKIM</b> missing.\n   ${escapeHtml(r.dkim.hint)}`);
+      L.push(r.dmarc.ok ? `✅ <b>DMARC</b> <code>${escapeHtml(r.dmarc.found ?? "")}</code>` : `❌ <b>DMARC</b> missing — add:\n   TXT  <code>_dmarc</code>  <code>${escapeHtml(r.dmarc.want)}</code>`);
+      L.push("", "Add them in your domain's DNS (Cloudflare, Hostinger, GoDaddy…). Changes can take up to an hour — then 🔄 Check again. All three ✅ = your login codes land in the inbox, not spam.", "<i>Only one SPF record is allowed per domain — edit the existing one instead of adding a second.</i>");
+      await show(ctx, L.join("\n"), kb2, true);
+      return;
+    }
+    case "wmgoogle":
+      ctx.session.awaiting = "admin_google_keys";
+      await askStep(ctx, "🔑 <b>Google login keys</b>\n\nGoogle Cloud console → APIs & Services → Credentials → <b>Create OAuth client ID</b> (Web application). Add the redirect URI shown on the previous screen. Then send two lines:\n<code>1234567890-abc.apps.googleusercontent.com\nGOCSPX-xxxxxxxxxxxx</code>\n\nClient ID and Client secret. I delete your message right after reading it.");
+      return;
+    case "wmdel":
+      await saveMailSettings({ mode: "none" });
+      flash(ctx, "🗑 Email settings removed (.env values still apply if you set them).");
+      return webMailView(ctx);
+    case "wmgdel":
+      await saveGoogleCreds(null);
+      flash(ctx, "🗑 Google keys removed.");
+      return webMailView(ctx);
     case "wshoplink": {
       const url = webShopUrl();
       if (url) { await setShopWebsite(url); flash(ctx, "✅ The 🌐 buttons in the bot (menu, quick bar, every product) now open the web shop."); }
@@ -6016,6 +6124,53 @@ export async function handleAdminText(ctx: Ctx, awaiting: NonNullable<Ctx["sessi
       return true;
     }
     await addWebImageFromAdmin(ctx, { url });
+    return true;
+  }
+  if (awaiting === "admin_mail_gmail" || awaiting === "admin_mail_smtp" || awaiting === "admin_mail_resend" || awaiting === "admin_google_keys") {
+    // Secrets: off the chat at once.
+    await ctx.deleteMessage().catch(() => undefined);
+    const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const store = loadConfig().STORE_NAME.replace(/[<>"]/g, "");
+    const emailRe = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+    const again = async (msg: string) => { ctx.session.awaiting = awaiting; await ctx.reply(`⚠️ ${msg}`, { parse_mode: "HTML", reply_markup: new InlineKeyboard().text("✖️ Cancel", cb("adm", "wmail")) }); };
+    if (awaiting === "admin_mail_gmail") {
+      const [addr, ...rest] = lines;
+      const pass = rest.join("").replace(/\s+/g, "");
+      if (!addr || !emailRe.test(addr) || pass.length < 12) { await again("Send your Gmail on line 1 and the 16-letter App Password on line 2."); return true; }
+      await saveMailSettings({ mode: "smtp", host: "smtp.gmail.com", port: 465, user: addr, pass, from: `${store} <${addr}>` });
+      await ctx.reply("💾 Saved. Sending a test email to that Gmail…");
+      await testMail(ctx, addr);
+      return true;
+    }
+    if (awaiting === "admin_mail_smtp") {
+      const [host, portS, user, pass, fromAddr] = lines;
+      const port = Number(portS);
+      if (!host || !/^[a-z0-9.-]+$/i.test(host) || !Number.isInteger(port) || port <= 0 || !user || !pass || !fromAddr || !emailRe.test(fromAddr)) { await again("Five lines please: host, port, login, password, from-address."); return true; }
+      await saveMailSettings({ mode: "smtp", host, port, user, pass, from: `${store} <${fromAddr}>` });
+      await ctx.reply("💾 Saved. Sending a test email to the from-address…");
+      await testMail(ctx, fromAddr);
+      return true;
+    }
+    if (awaiting === "admin_mail_resend") {
+      const [key, fromAddr] = lines;
+      if (!key || !/^re_[A-Za-z0-9_]+$/.test(key) || !fromAddr || !emailRe.test(fromAddr)) { await again("Two lines please: the API key (starts with re_) and the from-address."); return true; }
+      await saveMailSettings({ mode: "resend", resendKey: key, from: `${store} <${fromAddr}>` });
+      await ctx.reply("💾 Saved. Sending a test email to the from-address…");
+      await testMail(ctx, fromAddr);
+      return true;
+    }
+    const [id, secret] = lines;
+    if (!id || !/\.apps\.googleusercontent\.com$/.test(id) || !secret || secret.length < 10) { await again("Two lines please: the Client ID (…apps.googleusercontent.com) and the Client secret."); return true; }
+    await saveGoogleCreds({ id, secret });
+    await ctx.reply("✅ Google login keys saved — the website shows <b>Continue with Google</b> within a minute.", { parse_mode: "HTML" });
+    await webMailView(ctx);
+    return true;
+  }
+  if (awaiting === "admin_mail_test") {
+    const to = text.trim();
+    if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to)) { ctx.session.awaiting = "admin_mail_test"; await ctx.reply("Send an email address."); return true; }
+    await ctx.reply("📨 Sending…");
+    await testMail(ctx, to);
     return true;
   }
   if (awaiting === "admin_feed_emoji") {

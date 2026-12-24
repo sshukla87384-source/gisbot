@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { decryptSecret, encryptSecret } from "@gis/shared";
 import { loadConfig } from "@gis/config";
 import { prisma, type Currency } from "@gis/database";
 import { REFERRAL_PREFIX } from "@gis/shared";
@@ -159,10 +160,43 @@ export function normalizeEmail(raw: string): string | null {
   return e.length <= 254 && EMAIL_RE.test(e) ? e : null;
 }
 
+// ── Google login keys: set in the admin panel (saved encrypted) or in .env ──
+const GOOGLE_KEY = "web.google";
+let googleCache: { at: number; id: string; secret: string } | null = null;
+
+export async function getGoogleCreds(force = false): Promise<{ id: string; secret: string }> {
+  if (!force && googleCache && Date.now() - googleCache.at < 60_000) return googleCache;
+  const c = loadConfig();
+  let id = c.GOOGLE_CLIENT_ID?.trim() ?? "", secret = c.GOOGLE_CLIENT_SECRET?.trim() ?? "";
+  try {
+    const row = await prisma.setting.findUnique({ where: { key: GOOGLE_KEY } });
+    const v = row?.value as { id?: string; secretEnc?: string } | null | undefined;
+    if (v?.id && v.secretEnc) { id = v.id; secret = decryptSecret(v.secretEnc, c.ENCRYPTION_MASTER_KEY); }
+  } catch { /* .env */ }
+  googleCache = { at: Date.now(), id, secret };
+  return googleCache;
+}
+
+export async function saveGoogleCreds(creds: { id: string; secret: string } | null): Promise<void> {
+  if (!creds) await prisma.setting.deleteMany({ where: { key: GOOGLE_KEY } });
+  else {
+    const value = { id: creds.id.trim(), secretEnc: encryptSecret(creds.secret.trim(), loadConfig().ENCRYPTION_MASTER_KEY) };
+    await prisma.setting.upsert({ where: { key: GOOGLE_KEY }, create: { key: GOOGLE_KEY, value }, update: { value } });
+  }
+  await getGoogleCreds(true);
+}
+
+let googleTimer: ReturnType<typeof setInterval> | null = null;
+export async function primeGoogleLogin(): Promise<void> {
+  await getGoogleCreds(true).catch(() => undefined);
+  if (!googleTimer) { googleTimer = setInterval(() => { void getGoogleCreds(true).catch(() => undefined); }, 60_000); googleTimer.unref?.(); }
+}
+
 /** Can the website offer "Continue with Google"? */
 export function googleLoginAvailable(): boolean {
-  const c = loadConfig();
-  return Boolean(c.GOOGLE_CLIENT_ID?.trim() && c.GOOGLE_CLIENT_SECRET?.trim());
+  if (!googleCache || Date.now() - googleCache.at > 60_000) void getGoogleCreds().catch(() => undefined);
+  const g = googleCache ?? { id: loadConfig().GOOGLE_CLIENT_ID ?? "", secret: loadConfig().GOOGLE_CLIENT_SECRET ?? "" };
+  return Boolean(g.id.trim() && g.secret.trim());
 }
 
 /** Can the website offer "log in with email"? (needs SMTP or Resend + EMAIL_FROM) */

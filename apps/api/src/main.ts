@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import { loadConfig, requireJwtSecret } from "@gis/config";
 import { ensureDbObjects } from "@gis/database";
-import { primeFxRate } from "@gis/core";
+import { primeFxRate, primeMailSettings, primeGoogleLogin } from "@gis/core";
 import { Logger } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -17,6 +17,8 @@ async function bootstrap(): Promise<void> {
   await ensureDbObjects();
   // Load + keep fresh the admin-set INR<->USDT rate.
   await primeFxRate().catch(() => undefined);
+  await primeMailSettings().catch(() => undefined);
+  await primeGoogleLogin().catch(() => undefined);
 
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,

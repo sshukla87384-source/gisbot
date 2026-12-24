@@ -18,8 +18,9 @@ import {
   TELEGRAM_TEXT_MAX,
   ensureCryptoProvider,
   premiumEmojiTransformer,
-  sendSmtpMail,
-  smtpConfigured,
+  sendMailNow,
+  loadMailSettings,
+  primeMailSettings,
 } from "@gis/core";
 import { ensureDbObjects, prisma } from "@gis/database";
 import { Worker } from "bullmq";
@@ -38,6 +39,7 @@ import { startWebhookServer } from "./webhook-server.js";
  */
 async function main(): Promise<void> {
   try { await primeFxRate(); } catch { /* default rate */ }
+  await primeMailSettings().catch(() => undefined);
   try { await getPromoFlags(); } catch { /* defaults to all on */ }
   const config = loadConfig();
   await ensureDbObjects();
@@ -303,9 +305,9 @@ async function main(): Promise<void> {
   const emailWorker = new Worker<EmailJob>(
     QUEUE_NAMES.email,
     async (job) => {
-      // SMTP (Gmail, Zoho…) when configured — else Resend.
-      if (smtpConfigured()) {
-        await sendSmtpMail({ to: job.data.to, subject: job.data.subject, html: job.data.html });
+      // Mail set up in the admin panel (SMTP or Resend) or in .env.
+      if ((await loadMailSettings()).mode !== "none") {
+        await sendMailNow({ to: job.data.to, subject: job.data.subject, html: job.data.html });
         return;
       }
       if (!resend || !config.EMAIL_FROM) {
