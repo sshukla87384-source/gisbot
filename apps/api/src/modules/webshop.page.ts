@@ -365,6 +365,17 @@ footer{padding:40px 0 16px}
   .wgrid,.agrid{grid-template-columns:1fr}.wcard .wb{font-size:36px}.wcard .wf>span{display:none}.wbtns{width:100%}.wbtns .btn{flex:1}
   .igrid{grid-template-columns:1fr 1fr}
 }
+
+/* ───── Mobile bottom bar v2: floating glass pill, line icons ───── */
+.tabs{left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));padding:6px;gap:4px;border-radius:26px;background:rgba(14,14,28,.78);backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);border:1px solid rgba(255,255,255,.12);border-top:1px solid rgba(255,255,255,.16);box-shadow:0 24px 50px -12px rgba(0,0,0,.85),inset 0 1px 0 rgba(255,255,255,.06)}
+.tab{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:8px 0 7px;border-radius:20px;color:#8a8eb2;font-size:10.5px;font-weight:700;letter-spacing:.2px;transition:color .2s,background .25s,transform .15s;-webkit-tap-highlight-color:transparent}
+.tab span{display:grid;place-items:center;line-height:0;font-size:0}
+.tab svg{width:22px;height:22px;transition:transform .2s}
+.tab:active{transform:scale(.94)}
+.tab.on{color:#fff;background:linear-gradient(135deg,rgba(139,92,246,.95),rgba(99,102,241,.9) 60%,rgba(34,211,238,.75));box-shadow:0 10px 24px -8px rgba(139,92,246,.9),inset 0 1px 0 rgba(255,255,255,.25)}
+.tab.on svg{transform:translateY(-1px) scale(1.06)}
+.tab .badge{top:3px;right:calc(50% - 22px);min-width:18px;height:18px;font-size:10px;border:2px solid rgba(14,14,28,.9)}
+@media (max-width:820px){body{padding-bottom:calc(104px + env(safe-area-inset-bottom))}.me .mn{display:none}.me{max-width:none}}
 </style>
 </head>
 <body>
@@ -436,11 +447,11 @@ footer{padding:40px 0 16px}
 </main>
 
 <nav class="tabs" id="tabs">
-  <div class="tab on" data-go="shop"><span>🛍</span>Shop</div>
-  <div class="tab" data-go="cart" style="position:relative"><span>🛒</span>Cart<i class="badge" id="cartN2" style="top:2px;right:calc(50% - 26px)">0</i></div>
-  <div class="tab" data-go="orders"><span>📦</span>Orders</div>
-  <div class="tab" data-go="wallet"><span>💰</span>Wallet</div>
-  <div class="tab" data-go="account"><span>👤</span>Account</div>
+  <div class="tab on" data-go="shop"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg></span>Shop</div>
+  <div class="tab" data-go="cart"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/><path d="M3 4h2l2.4 11.2a1.5 1.5 0 0 0 1.5 1.2h8.4a1.5 1.5 0 0 0 1.5-1.1L21 8H6.2"/></svg></span>Cart<i class="badge" id="cartN2">0</i></div>
+  <div class="tab" data-go="orders"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg></span>Orders</div>
+  <div class="tab" data-go="wallet"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="14" rx="3"/><path d="M3 10h18"/><path d="M16 15h2"/><path d="M6 6l9-3 1.5 3"/></svg></span>Wallet</div>
+  <div class="tab" data-go="account"><span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Account</div>
 </nav>
 
 <div class="modal-bg" id="mbg"></div>
@@ -634,7 +645,7 @@ footer{padding:40px 0 16px}
     return api("me").then(function(d){ me = d; currency = d.currency || currency; $("cur").value = currency; header(); }).catch(function(){ me = null; header(); });
   }
   function header(){
-    $("me").innerHTML = me ? ("💰 " + money(me.balanceMinor, me.walletCurrency) + " · " + esc(me.firstName || "Me")) : "🔐 Log in";
+    $("me").innerHTML = me ? ("💰 " + money(me.balanceMinor, me.walletCurrency) + '<span class="mn"> · ' + esc(me.firstName || "Me") + '</span>') : "🔐 Log in";
     if ($("heroLogin")) $("heroLogin").textContent = me ? "👤 My account" : "🔐 Log in / Sign up";
   }
   $("me").onclick = function(){ if (me) go("account"); else needLogin(); };
