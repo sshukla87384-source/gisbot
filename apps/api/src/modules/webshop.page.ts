@@ -382,14 +382,14 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     var email = "";
     var send = function(){
       email = ($("em").value || "").trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast("Enter a valid email"); return; }
+      if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) { toast("Enter a valid email"); return; }
       $("emSend").disabled = true; $("emSend").textContent = "⏳ Sending…";
       api(startPath, { email: email }).then(function(){
         $("emSend").textContent = "✅ Code sent to " + email; $("emStep2").style.display = "block"; $("emCode").focus();
       }).catch(function(e){ toast(e.message); $("emSend").disabled = false; $("emSend").textContent = "Send code"; });
     };
     var verify = function(){
-      var code = ($("emCode").value || "").replace(/\D/g, "");
+      var code = ($("emCode").value || "").replace(/\\D/g, "");
       if (code.length !== 6) { toast("Enter the 6-digit code"); return; }
       var ref = null; try { ref = localStorage.getItem("ref"); } catch (e) {}
       var body = { email: email, code: code }; if (ref) body.ref = ref;
@@ -400,7 +400,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     $("em").onkeydown = function(e){ if (e.key === "Enter") send(); };
     $("emGo").onclick = verify;
     $("emCode").onkeydown = function(e){ if (e.key === "Enter") verify(); };
-    $("emCode").oninput = function(){ if (($("emCode").value || "").replace(/\D/g, "").length === 6) verify(); };
+    $("emCode").oninput = function(){ if (($("emCode").value || "").replace(/\\D/g, "").length === 6) verify(); };
     $("emAgain").onclick = function(e){ e.preventDefault(); $("emSend").disabled = false; send(); };
   }
 
