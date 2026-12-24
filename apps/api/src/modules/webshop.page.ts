@@ -125,9 +125,68 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
 .or{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:12px;margin:10px 0}.or:before,.or:after{content:"";flex:1;height:1px;background:var(--line)}
 .loginbox{text-align:center;padding:10px 0}.loginbox input{box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;color:var(--tx);font-size:16px;font-family:inherit;outline:0}.loginbox input:focus{border-color:var(--acc)}
 @media (max-width:820px){.why{grid-template-columns:repeat(2,1fr)}.how{grid-template-columns:1fr}.foot{grid-template-columns:1fr 1fr}.nav{display:none}.hero{grid-template-columns:1fr;padding:22px}.hero h1{font-size:26px}.tabs{display:flex}.grid{grid-template-columns:repeat(2,1fr);gap:10px}.cn{font-size:13.5px}.cp b{font-size:16px}.bar{gap:8px}.logo span{display:none}}
+
+/* ───── Modern 3D layer ───── */
+:root{--bg:#06060c;--bg2:#0d0d1a;--card:rgba(255,255,255,.045);--card2:rgba(255,255,255,.08);--line:rgba(255,255,255,.09);--acc:#8b5cf6;--acc2:#22d3ee;--acc3:#f472b6}
+body{background:var(--bg);overflow-x:hidden}
+body:before,body:after{content:"";position:fixed;z-index:-2;width:62vmax;height:62vmax;border-radius:50%;filter:blur(90px);opacity:.42;pointer-events:none;animation:aur 22s ease-in-out infinite alternate}
+body:before{background:radial-gradient(circle,#7c3aed 0,transparent 62%);top:-28vmax;left:-18vmax}
+body:after{background:radial-gradient(circle,#0891b2 0,transparent 62%);bottom:-30vmax;right:-20vmax;animation-delay:-11s}
+@keyframes aur{to{transform:translate(12vmax,8vmax) scale(1.15)}}
+.noise{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;background-image:radial-gradient(rgba(255,255,255,.9) 1px,transparent 1px);background-size:3px 3px}
+header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)}
+.logo i{box-shadow:0 0 24px rgba(139,92,246,.6)}
+.btn{background:linear-gradient(135deg,#8b5cf6,#6366f1 55%,#22d3ee);background-size:200% 100%;box-shadow:0 10px 30px -8px rgba(139,92,246,.7),inset 0 1px 0 rgba(255,255,255,.25);transition:transform .15s,box-shadow .2s,background-position .4s}
+.btn:hover{transform:translateY(-2px);background-position:100% 0;box-shadow:0 16px 40px -10px rgba(34,211,238,.6),inset 0 1px 0 rgba(255,255,255,.3)}
+.btn.ghost{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(10px)}
+.btn.ghost:hover{background:rgba(255,255,255,.1)}
+.hero{position:relative;overflow:hidden;background:linear-gradient(145deg,rgba(139,92,246,.16),rgba(34,211,238,.06) 60%,rgba(244,114,182,.08));border:1px solid rgba(255,255,255,.1);box-shadow:0 40px 80px -30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.08);min-height:420px;border-radius:32px;padding:42px}
+.hero:before{content:"";position:absolute;left:-20%;right:-20%;bottom:-38%;height:70%;background-image:linear-gradient(rgba(139,92,246,.35) 1px,transparent 1px),linear-gradient(90deg,rgba(139,92,246,.35) 1px,transparent 1px);background-size:46px 46px;transform:perspective(520px) rotateX(64deg);transform-origin:top;-webkit-mask-image:linear-gradient(to bottom,rgba(0,0,0,.9),transparent 75%);mask-image:linear-gradient(to bottom,rgba(0,0,0,.9),transparent 75%);animation:gridmv 9s linear infinite;pointer-events:none}
+@keyframes gridmv{to{background-position:0 46px,0 0}}
+.hero>*{position:relative}
+.hero h1{font-size:50px;line-height:1.05;letter-spacing:-1.6px;background:linear-gradient(90deg,#fff 0%,#ddd6fe 30%,#67e8f9 55%,#f9a8d4 75%,#fff 100%);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 8s linear infinite}
+@keyframes shine{to{background-position:250% 0}}
+.hero p{color:#c9cbe6;font-size:16px;max-width:520px}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:700;padding:6px 12px;border-radius:999px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);margin-bottom:14px}
+.eyebrow b{width:8px;height:8px;border-radius:50%;background:#22c55e;box-shadow:0 0 12px #22c55e;animation:pulse 1.8s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.stats div{background:rgba(255,255,255,.05);backdrop-filter:blur(10px)}
+.cta{display:flex;flex-wrap:wrap;gap:10px}
+.scene{position:relative;height:360px;perspective:1200px}
+.stack{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(16deg) rotateY(-24deg);transition:transform .25s ease-out}
+.orb{position:absolute;left:50%;top:50%;width:210px;height:210px;margin:-105px 0 0 -105px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#fff 0,#c4b5fd 8%,#8b5cf6 30%,#4c1d95 62%,#14072e 100%);box-shadow:0 0 90px 10px rgba(139,92,246,.55),inset -20px -30px 60px rgba(0,0,0,.55);transform:translateZ(-60px);animation:orb 7s ease-in-out infinite}
+@keyframes orb{50%{transform:translateZ(-60px) scale(1.06)}}
+.ring{position:absolute;left:50%;top:50%;border-radius:50%;border:1.5px solid rgba(103,232,249,.5);box-shadow:0 0 22px rgba(103,232,249,.35);transform-style:preserve-3d}
+.ring.r1{width:340px;height:340px;margin:-170px 0 0 -170px;animation:spin1 14s linear infinite}
+.ring.r2{width:270px;height:270px;margin:-135px 0 0 -135px;border-color:rgba(244,114,182,.45);box-shadow:0 0 22px rgba(244,114,182,.3);animation:spin2 18s linear infinite}
+@keyframes spin1{from{transform:rotateX(72deg) rotateZ(0)}to{transform:rotateX(72deg) rotateZ(360deg)}}
+@keyframes spin2{from{transform:rotateY(64deg) rotateZ(0)}to{transform:rotateY(64deg) rotateZ(-360deg)}}
+.fc{position:absolute;width:200px;padding:14px;border-radius:20px;background:linear-gradient(150deg,rgba(255,255,255,.18),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(14px);box-shadow:0 30px 60px -12px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.3);display:flex;gap:12px;align-items:center;animation:flt 6s ease-in-out infinite;cursor:pointer}
+.fc .fi{flex:0 0 52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:28px;background:linear-gradient(135deg,rgba(139,92,246,.5),rgba(34,211,238,.35));overflow:hidden}.fc .fi img{width:100%;height:100%;object-fit:cover}
+.fc b{display:block;font-size:13.5px;line-height:1.25;max-height:34px;overflow:hidden}.fc small{display:block;margin-top:4px;font-size:12.5px;font-weight:800;color:#86efac}
+.f1{left:2%;top:6%;transform:translateZ(90px)}.f2{right:0;top:36%;transform:translateZ(150px);animation-delay:-2s}.f3{left:10%;bottom:4%;transform:translateZ(40px);animation-delay:-4s}
+@keyframes flt{50%{translate:0 -16px}}
+.card{background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);border-radius:22px;transform:perspective(900px) rotateX(var(--rx,0)) rotateY(var(--ry,0)) translateY(var(--ty,0));transition:transform .18s ease-out,border-color .2s,box-shadow .2s;will-change:transform}
+.card:hover{--ty:-6px;border-color:rgba(139,92,246,.55);box-shadow:0 30px 60px -20px rgba(139,92,246,.45)}
+.card:after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.16),transparent 45%);opacity:0;transition:opacity .2s}
+.card:hover:after{opacity:1}
+.thumb{background:radial-gradient(circle at 30% 20%,rgba(139,92,246,.45),rgba(34,211,238,.12) 60%,transparent),#0f0f1f}
+.thumb{transition:transform .3s}.card:hover .thumb{transform:scale(1.04)}
+.card .tag,.card .off{z-index:3}
+.chip{background:rgba(255,255,255,.05);backdrop-filter:blur(8px)}
+.chip.on{background:linear-gradient(135deg,#8b5cf6,#22d3ee);box-shadow:0 8px 24px -8px rgba(139,92,246,.7)}
+.why div,.how div,.faq details,.panel{background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.015));backdrop-filter:blur(12px);transition:transform .2s,border-color .2s}
+.why div:hover,.how div:hover{transform:translateY(-4px);border-color:rgba(139,92,246,.45)}
+.why i{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:14px;background:linear-gradient(135deg,rgba(139,92,246,.35),rgba(34,211,238,.2));box-shadow:0 10px 24px -8px rgba(139,92,246,.6)}
+.rail-t h2,.sec-t h2{font-size:22px;letter-spacing:-.4px}
+.modal{background:rgba(13,13,26,.92);backdrop-filter:blur(20px);border-color:rgba(255,255,255,.12);box-shadow:0 50px 100px -20px rgba(0,0,0,.8)}
+.rv{opacity:0;transform:translateY(26px);transition:opacity .6s ease,transform .6s ease}.rv.in{opacity:1;transform:none}
+@media (max-width:820px){.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.stats div{min-width:0;padding:8px 6px;text-align:center}.stats b{font-size:12.5px;line-height:1.25}.stats span{font-size:10px}.cta .btn{flex:1 1 auto;text-align:center;padding:11px 14px;font-size:14px}.hero{padding:26px 20px;min-height:0}.hero h1{font-size:34px;letter-spacing:-1px}.scene{height:270px;margin-top:8px}.fc{width:170px;padding:10px}.fc .fi{flex-basis:44px;height:44px;font-size:22px}.orb{width:160px;height:160px;margin:-80px 0 0 -80px}.ring.r1{width:260px;height:260px;margin:-130px 0 0 -130px}.ring.r2{width:210px;height:210px;margin:-105px 0 0 -105px}}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
 </style>
 </head>
 <body>
+<div class="noise"></div>
 <div class="ann">⚡ Instant delivery · 🛡 Replacement warranty · 🔒 Secure checkout · 💬 Support 24/7</div>
 <header class="top"><div class="wrap bar">
   <div class="logo" id="logo"><i>🛍</i><span>${esc(store)}</span></div>
@@ -140,10 +199,17 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
 <main class="wrap">
   <section class="page on" id="p-shop">
     <div class="hero" id="hero">
-      <div><h1>Premium digital products, delivered instantly ⚡</h1><p>Accounts, keys and subscriptions — paid from your wallet, delivered in seconds, with replacement warranty.</p>
-        <button class="btn" id="heroShop">🛍 Shop now</button> <button class="btn ghost" id="heroLogin">🔐 Log in / Sign up</button> <a class="btn ghost" id="heroTg" target="_blank" rel="noopener" style="display:none">✈️ Also on Telegram</a>
+      <div><span class="eyebrow"><b></b>Live store · instant delivery 24/7</span><h1>Premium digital products, delivered instantly.</h1><p>Accounts, keys and subscriptions — paid from your wallet, delivered in seconds, with replacement warranty.</p>
+        <div class="cta"><button class="btn" id="heroShop">🛍 Shop now</button><button class="btn ghost" id="heroLogin">🔐 Log in / Sign up</button><a class="btn ghost" id="heroTg" target="_blank" rel="noopener" style="display:none">✈️ Also on Telegram</a></div>
         <div class="stats"><div><b id="stP">—</b><span>Products</span></div><div><b>⚡ Instant</b><span>Auto delivery</span></div><div><b>🛡 Warranty</b><span>Replacements</span></div><div><b>24/7</b><span>Support</span></div></div></div>
-      <div class="trust"><div>⚡ Instant delivery</div><div>🛡 Replacement warranty</div><div>🔒 Secure payments</div><div>💬 24/7 support</div></div>
+      <div class="scene" id="scene" aria-hidden="true">
+        <div class="stack" id="stack">
+          <div class="ring r1"></div><div class="ring r2"></div><div class="orb"></div>
+          <div class="fc f1" id="fc1"><div class="fi">🎬</div><div><b>Streaming</b><small>⚡ Instant</small></div></div>
+          <div class="fc f2" id="fc2"><div class="fi">🤖</div><div><b>AI tools</b><small>🛡 Warranty</small></div></div>
+          <div class="fc f3" id="fc3"><div class="fi">🎵</div><div><b>Music</b><small>💰 Best price</small></div></div>
+        </div>
+      </div>
     </div>
     <div class="chips" id="chips"></div>
     <div id="rails"></div>
@@ -355,7 +421,7 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
   // ── catalogue ──
   function loadCatalog(){
     $("grid").innerHTML = '<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';
-    api("catalog?currency=" + currency).then(function(c){ cat = c; renderChips(); renderGrid(); openFromUrl(); }).catch(function(e){ $("grid").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    api("catalog?currency=" + currency).then(function(c){ cat = c; renderChips(); renderGrid(); heroCards(); openFromUrl(); }).catch(function(e){ $("grid").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
   function renderChips(){
     var h = '<div class="chip' + (catFilter === "all" ? " on" : "") + '" data-c="all">✨ All</div>';
@@ -397,7 +463,49 @@ footer{color:var(--mut);font-size:13px;text-align:center;padding:30px 0 10px}
     if ($("stP")) $("stP").textContent = String(cat.products.length);
     if (!list.length) { $("grid").innerHTML = '<div class="empty">Nothing found. Try another word.</div>'; return; }
     $("grid").innerHTML = list.map(cardHtml).join("");
+    fx3d();
     Array.prototype.forEach.call(document.querySelectorAll("[data-p]"), function(el){ el.onclick = function(){ openProduct(el.getAttribute("data-p")); }; });
+  }
+  // ── 3D: tilt + shine on cards, parallax hero scene, reveal on scroll ──
+  var fine = window.matchMedia && window.matchMedia("(hover:hover) and (pointer:fine)").matches;
+  var calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var io = ("IntersectionObserver" in window) ? new IntersectionObserver(function(es){ es.forEach(function(e){ if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }); }, { rootMargin: "0px 0px -40px 0px" }) : null;
+  function fx3d(){
+    Array.prototype.forEach.call(document.querySelectorAll(".card:not([data-fx]), .why > div:not([data-fx]), .how > div:not([data-fx]), .faq details:not([data-fx])"), function(el, i){
+      el.setAttribute("data-fx", "1");
+      if (io && !calm) { el.classList.add("rv"); el.style.transitionDelay = Math.min(i % 6, 5) * 50 + "ms"; io.observe(el); }
+      if (!fine || calm || !el.classList.contains("card")) return;
+      el.addEventListener("mousemove", function(ev){
+        var r = el.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width, y = (ev.clientY - r.top) / r.height;
+        el.style.setProperty("--ry", ((x - 0.5) * 14).toFixed(2) + "deg");
+        el.style.setProperty("--rx", ((0.5 - y) * 12).toFixed(2) + "deg");
+        el.style.setProperty("--mx", (x * 100).toFixed(1) + "%"); el.style.setProperty("--my", (y * 100).toFixed(1) + "%");
+      });
+      el.addEventListener("mouseleave", function(){ el.style.setProperty("--rx", "0deg"); el.style.setProperty("--ry", "0deg"); });
+    });
+  }
+  (function(){
+    var hero = $("hero"), stack = $("stack"); if (!hero || !stack || calm) return;
+    if (fine) {
+      hero.addEventListener("mousemove", function(ev){
+        var r = hero.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - 0.5, y = (ev.clientY - r.top) / r.height - 0.5;
+        stack.style.transform = "rotateX(" + (16 - y * 18).toFixed(1) + "deg) rotateY(" + (-24 + x * 30).toFixed(1) + "deg)";
+      });
+      hero.addEventListener("mouseleave", function(){ stack.style.transform = ""; });
+    } else {
+      // Phones: a slow, gentle sway instead of the mouse.
+      var t0 = Date.now();
+      (function sway(){ var t = (Date.now() - t0) / 1000; stack.style.transform = "rotateX(" + (14 + Math.sin(t / 2) * 6).toFixed(1) + "deg) rotateY(" + (-22 + Math.sin(t / 3) * 14).toFixed(1) + "deg)"; requestAnimationFrame(sway); })();
+    }
+  })();
+  /** The floating hero cards show three real products (tap = open). */
+  function heroCards(){
+    var picks = cat.products.filter(function(p){ return p.inStock && p.fromPriceMinor != null; }).sort(function(a, b){ return (b.onSale ? 1 : 0) - (a.onSale ? 1 : 0) || ((b.rating || 0) - (a.rating || 0)); }).slice(0, 3);
+    picks.forEach(function(p, i){
+      var el = $("fc" + (i + 1)); if (!el) return;
+      el.innerHTML = '<div class="fi">' + (p.imageUrl ? '<img src="' + esc(p.imageUrl) + '" alt="">' : esc(p.iconEmoji || "🛍")) + '</div><div><b>' + esc(p.name) + '</b><small>' + money(p.fromPriceMinor, cat.currency) + (p.onSale ? " · 🔥" : " · ⚡") + '</small></div>';
+      el.onclick = function(){ openProduct(p.id); };
+    });
   }
   var qT; $("q").oninput = function(){ clearTimeout(qT); qT = setTimeout(function(){ query = $("q").value; go("shop"); if (cat) renderGrid(); }, 160); };
   function openFromUrl(){ var p = new URLSearchParams(location.search).get("p"); if (p) { openProduct(p); history.replaceState(null, "", location.pathname); } }
