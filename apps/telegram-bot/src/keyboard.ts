@@ -22,11 +22,12 @@ export function sbtn(text: string, data: string, style?: BtnStyle, iconCustomEmo
 }
 
 /**
- * The always-visible quick bar under the message box: six buttons, like other
- * shop bots — Shop · Wallet · Orders / Account · Support · Home. Each label is
- * matched by QUICK_BAR_RE in bot.ts, so keep the words in step.
+ * The always-visible quick bar under the message box. Five words a shopper
+ * looks for — Shop · Orders · Wallet / Account · Support — plus 🏠 to get the
+ * home card back. Each label is matched by QUICK_BAR_RE in bot.ts, so keep the
+ * words in step. Bump QUICK_BAR_VERSION whenever the layout changes.
  */
-export const QUICK_BAR_VERSION = 1;
+export const QUICK_BAR_VERSION = 2;
 export function quickBarKeyboard(website: string | null = null): ReplyKeyboardMarkup {
   const styled = loadConfig().BUTTON_STYLES_ENABLED;
   const b = (text: string, style?: BtnStyle): KeyboardButton => {
@@ -36,14 +37,14 @@ export function quickBarKeyboard(website: string | null = null): ReplyKeyboardMa
   };
   return {
     keyboard: [
-      [b("🛍 Shop", "success"), b("💰 Wallet", "primary"), b("📦 Orders", "primary")],
-      [b("👤 Account", "primary"), b("💬 Support", "primary"), b("🏠 Home")],
+      [b("🛍 Shop", "success"), b("📦 Orders", "primary"), b("💰 Wallet", "primary")],
+      [b("👤 Account"), b("💬 Support"), b("🏠 Home")],
       // The shop's website opens inside Telegram (needs https).
-      ...(website && website.startsWith("https://") ? [[{ text: "🌐 Shop on our website", web_app: { url: website } } as KeyboardButton]] : []),
+      ...(website && website.startsWith("https://") ? [[{ text: "🌐 Website", web_app: { url: website } } as KeyboardButton]] : []),
     ],
     resize_keyboard: true,
     is_persistent: true,
-    input_field_placeholder: "Pick an option or type…",
+    input_field_placeholder: "🔍 Type a product name to search…",
   };
 }
 

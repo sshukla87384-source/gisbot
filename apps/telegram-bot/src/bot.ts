@@ -824,25 +824,35 @@ export function createBot(): Bot<Ctx> {
   // so a customer who lost it never got it back. Now it is re-sent on /start,
   // /menu and 🏠 Home, and at least once a day — the new bar message replaces
   // the previous one, so the chat never collects copies.
-  const QUICK_BAR_REFRESH_MS = 24 * 3600_000;
-  bot.use(async (ctx, next) => {
-    await next();
-    if (ctx.chat?.type !== "private" || !ctx.from || ctx.chat.id !== ctx.from.id) return;
+  // Re-sent only when it is missing/outdated (new layout, new website, or a
+  // week old) — no longer after EVERY /start and 🏠, where a "Quick menu"
+  // message landed under the home card each time and pushed it up.
+  const QUICK_BAR_REFRESH_MS = 7 * 24 * 3600_000;
+  const quickBarStale = (ctx: Ctx, site: string): boolean =>
+    (ctx.session.quickBarV ?? 0) < QUICK_BAR_VERSION
+    || (ctx.session.quickBarSite ?? "") !== site
+    || Date.now() - (ctx.session.quickBarAt ?? 0) > QUICK_BAR_REFRESH_MS;
+  /** Send the bar (on `text`, or a short line) and remember it; the previous bar message is removed. */
+  const sendQuickBar = async (ctx: Ctx, text?: string, extra: Record<string, unknown> = {}): Promise<{ message_id: number } | undefined> => {
+    if (!ctx.chat) return undefined;
     const site = (await shopWebsite()) ?? "";
-    const text = ctx.message?.text ?? "";
-    const asked = /^\/(start|menu)\b/.test(text) || QUICK_BAR_RE.test(text) && /home/i.test(text) || ctx.callbackQuery?.data === "mnu:home" || ctx.callbackQuery?.data === "fj:check";
-    const stale = (ctx.session.quickBarV ?? 0) < QUICK_BAR_VERSION
-      || (ctx.session.quickBarSite ?? "") !== site
-      || Date.now() - (ctx.session.quickBarAt ?? 0) > QUICK_BAR_REFRESH_MS;
-    if (!asked && !stale) return;
     const prev = ctx.session.quickBarMsgId;
-    const m = await ctx.reply("⌨️ Quick menu 👇", { reply_markup: quickBarKeyboard(site || null) }).catch(() => undefined);
-    if (!m) return;
+    const m = await ctx.reply(text ?? "⚡ Quick menu is ready below 👇", { ...extra, reply_markup: quickBarKeyboard(site || null) } as never).catch(() => undefined);
+    if (!m) return undefined;
     ctx.session.quickBarV = QUICK_BAR_VERSION;
     ctx.session.quickBarSite = site;
     ctx.session.quickBarAt = Date.now();
     ctx.session.quickBarMsgId = m.message_id;
     if (prev && prev !== m.message_id) await ctx.api.deleteMessage(ctx.chat.id, prev).catch(() => undefined);
+    return m;
+  };
+  bot.use(async (ctx, next) => {
+    await next();
+    if (ctx.chat?.type !== "private" || !ctx.from || ctx.chat.id !== ctx.from.id) return;
+    if (/^\/start\b/.test(ctx.message?.text ?? "")) return; // /start places the bar itself, above the home card
+    const site = (await shopWebsite()) ?? "";
+    if (!quickBarStale(ctx, site)) return;
+    await sendQuickBar(ctx);
   });
 
   bot.command("start", async (ctx) => {
@@ -907,7 +917,8 @@ export function createBot(): Bot<Ctx> {
       }
       return ctx.reply(text).catch(() => undefined); // effect refused → the plain big emoji still shows
     };
-    if (ctx.session.isNewUser) {
+    const firstVisit = Boolean(ctx.session.isNewUser);
+    if (firstVisit) {
       if (config.CELEBRATION_EMOJI || fxId) {
         const em = await withEffect(config.CELEBRATION_EMOJI || (fx && fx.effect !== "off" ? MESSAGE_EFFECTS[fx.effect].emoji : "🎉"));
         if (em && ctx.chat) await rememberChatClutter(ctx.chat.id, em.message_id);
@@ -915,21 +926,25 @@ export function createBot(): Bot<Ctx> {
       const who = greetName(ctx.user);
       const welcomeText = [
         `👋 <b>Welcome, ${who}!</b> 🙏`,
-        `It's a real pleasure to have you at <b>${escapeHtml(config.STORE_NAME)}</b>.`,
+        `You're now part of the <b>${escapeHtml(config.STORE_NAME)}</b> family.`,
         "",
-        "💱 Your currency is set to <b>USD</b> — switch anytime from the menu.",
+        "⚡ Instant delivery  ·  🔒 Secure payments  ·  💬 Real human support",
+        "",
+        `💱 Prices show in <b>${escapeHtml(ctx.user.currency)}</b> — change it anytime from the menu.`,
+        "👇 Your quick menu is at the bottom of the screen.",
       ].join("\n");
       const emojiPrefix = config.CUSTOM_EMOJI_ID ? `<tg-emoji emoji-id="${config.CUSTOM_EMOJI_ID}">✨</tg-emoji> ` : "";
-      let welcomeMsg;
-      try {
-        welcomeMsg = await ctx.reply(`${emojiPrefix}${welcomeText}`, { parse_mode: "HTML" });
-      } catch {
-        welcomeMsg = await ctx.reply(welcomeText, { parse_mode: "HTML" }).catch(() => undefined);
-      }
-      // Cleared on their first delivery, so it never sits above their keys.
-      if (welcomeMsg && ctx.chat) await rememberChatClutter(ctx.chat.id, welcomeMsg.message_id);
+      // The welcome carries the quick bar — one message instead of two.
+      let welcomeMsg = await sendQuickBar(ctx, `${emojiPrefix}${welcomeText}`, { parse_mode: "HTML" });
+      if (!welcomeMsg) welcomeMsg = await sendQuickBar(ctx, welcomeText, { parse_mode: "HTML" });
+      // Not added to chat clean-up: it carries the quick bar, and some Telegram
+      // apps drop the bar when its message is deleted.
+      void welcomeMsg;
       ctx.session.isNewUser = false;
-    } else if (fx && fxId && fx.effect !== "off" && fx.every && ctx.chat
+    } else if (quickBarStale(ctx, (await shopWebsite()) ?? "")) {
+      await sendQuickBar(ctx);
+    }
+    if (!firstVisit && fx && fxId && fx.effect !== "off" && fx.every && ctx.chat
       && (await getRedis().set(`fx:start:${ctx.user.id}`, "1", "EX", 21_600, "NX").catch(() => null)) === "OK") {
       // Returning customers get the effect too (at most every 6 h), and the big
       // emoji that carries it removes itself so the chat stays clean.
@@ -1953,8 +1968,13 @@ export function createBot(): Bot<Ctx> {
         reply_markup: new InlineKeyboard().text("🔚 End chat", "sup:endchat"),
       });
     }
-    // Don't pop the menu on random text — only /start, /menu or buttons open it.
-    return ctx.reply("Tap /menu 🏠 to open the menu, or use /shop to browse.");
+    // Plain text with nothing pending = a product search (the box says "Type a product name to search…").
+    const q = ctx.message.text.trim();
+    if (q.length >= 2 && q.length <= 64 && !q.startsWith("/")) {
+      ctx.session.lastSearch = q;
+      return render(ctx, await views.searchResultsView(ctx.user, q, 1), false);
+    }
+    return ctx.reply("Tap /menu 🏠 to open the menu, or type a product name to search.");
   });
 
   // ── Callback router (Bot UX doc §1: every callback answered < 1 s) ──
