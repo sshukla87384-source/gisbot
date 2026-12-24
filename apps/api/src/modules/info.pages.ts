@@ -72,19 +72,19 @@ export function infoPage(slug: InfoSlug, c: Ctx): string {
   const custHost = esc(c.customerSite.replace(/^https?:\/\//, "").replace(/\/.*$/, ""));
   switch (slug) {
     case "about":
-      return layout(c, slug, `About ${c.store}`, `${c.store} supplies digital products — subscriptions, licence keys and accounts — to resellers, with instant delivery and a developer API.`, `
-<p><b>${s}</b> is a digital-products store built for resellers. We supply subscriptions, licence keys and ready-to-use accounts for popular software and streaming services, and deliver them instantly — on our website, in our Telegram bot and over our developer API.</p>
+      return layout(c, slug, `About ${c.store}`, `${c.store} offers premium subscriptions, licence keys and digital accounts at great prices — instant delivery, warranty and real support.`, `
+<p><b>${s}</b> is a digital-products store. We offer subscriptions, licence keys and ready-to-use accounts for popular software, streaming and AI services at great prices, and deliver them instantly — on our website, in our Telegram bot and over our developer API.</p>
 <h2>What we offer</h2>
 <ul>
-<li><b>Reseller prices</b> on a wide catalogue, with stock shown live.</li>
+<li><b>Great prices</b> on a wide catalogue, with stock shown live — and volume pricing for business buyers.</li>
 <li><b>Instant delivery</b> for automatic items — keys and account details appear in your order the moment payment clears.</li>
 <li><b>One wallet</b> in USD or INR, topped up with UPI, crypto (USDT and more) or Binance Pay.</li>
 <li><b>Developer API</b> and delivery webhooks, so you can sell our catalogue from your own shop or bot.</li>
 <li><b>Real human support</b> and replacements under each product's warranty.</li>
 </ul>
-<h2>Two stores, two kinds of customer</h2>
-<p>This site (${esc(c.domain ?? "")}) is for <b>resellers</b>. If you are buying for yourself, please use our customer store at <a href="${cust}">${custHost}</a>, where retail offers and prices apply.</p>
-<div class="cta"><a class="btn" href="/re-sellers">Open the reseller store</a><a class="btn s" href="/contact">Contact us</a></div>`);
+<h2>Where to shop</h2>
+<p>Shop at <a href="${cust}">${custHost}</a> or in our Telegram bot. Buying in bulk or for your own shop? Our <a href="/re-sellers">business store</a> and API are for you.</p>
+<div class="cta"><a class="btn" href="${cust}">Shop now</a><a class="btn s" href="/contact">Contact us</a></div>`);
 
     case "contact":
       return layout(c, slug, "Contact us", `Get in touch with ${c.store}: Telegram support or the contact form. We usually reply within a few hours.`, `
