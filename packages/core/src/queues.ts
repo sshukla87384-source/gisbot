@@ -95,6 +95,7 @@ export interface EmailJob {
   to: string;
   subject: string;
   html: string;
+  text?: string;
 }
 
 const globalForQueues = globalThis as unknown as {

@@ -5,6 +5,7 @@ import { promises as dns } from "node:dns";
 import { loadConfig } from "@gis/config";
 import { prisma } from "@gis/database";
 import { decryptSecret, encryptSecret } from "@gis/shared";
+import { brandEmail, emailText, isFullEmailDoc } from "./email-layout.js";
 
 /**
  * A minimal SMTP client (no extra package): enough to send one HTML email
@@ -19,6 +20,8 @@ export interface SmtpMail {
   to: string;
   subject: string;
   html: string;
+  /** Plain-text twin; made from the html when left out. */
+  text?: string;
 }
 
 // ── Mail settings: set in the bot / web panel (saved encrypted), or in .env ──
@@ -119,8 +122,11 @@ export function smtpConfigured(): boolean {
 }
 
 /** Send one email now, through whatever is configured. Throws with the real reason. */
-export async function sendMailNow(mail: SmtpMail): Promise<void> {
+export async function sendMailNow(input: SmtpMail): Promise<void> {
   const m = await loadMailSettings();
+  // Every email: the branded layout + a plain-text part (HTML-only mail is a spam signal).
+  const html = isFullEmailDoc(input.html) ? input.html : brandEmail(input.html, { title: input.subject });
+  const mail: SmtpMail = { ...input, html, text: input.text ?? emailText(html) };
   if (m.mode === "smtp") return sendSmtpMail(mail, m);
   if (m.mode === "direct") return sendDirectMail(mail, m);
   if (m.mode === "resend") {
@@ -128,7 +134,7 @@ export async function sendMailNow(mail: SmtpMail): Promise<void> {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${m.resendKey}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: m.from, to: [mail.to], subject: mail.subject, html: mail.html }),
+      body: JSON.stringify({ from: m.from, to: [mail.to], subject: mail.subject, html: mail.html, text: mail.text }),
       signal: AbortSignal.timeout(20_000),
     });
     if (!res.ok) throw new Error(`Resend ${res.status}: ${(await res.text().catch(() => "")).slice(0, 200)}`);
@@ -336,11 +342,16 @@ export function buildMessage(from: string, to: string, mail: SmtpMail, dkim?: { 
     ["Date", new Date().toUTCString()],
     ["Message-ID", `<${randomBytes(12).toString("hex")}@${domain}>`],
     ["MIME-Version", "1.0"],
-    ["Content-Type", "text/html; charset=UTF-8"],
-    ["Content-Transfer-Encoding", "base64"],
   ];
-  // base64 body: no line can start with "." — no dot-stuffing needed.
-  const body = wrap76(b64(mail.html));
+  // multipart/alternative: plain text first, HTML last (the one clients show).
+  // Every part is base64, and the boundary starts with "-", so no line can
+  // start with "." — no dot-stuffing needed.
+  const text = mail.text ?? emailText(mail.html);
+  const boundary = `=_gis_${randomBytes(12).toString("hex")}`;
+  headers.push(["Content-Type", `multipart/alternative; boundary="${boundary}"`]);
+  const part = (type: string, content: string): string =>
+    `--${boundary}\r\nContent-Type: ${type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${wrap76(b64(content))}`;
+  const body = `This is a multi-part message in MIME format.\r\n\r\n${part("text/plain", text)}${part("text/html", mail.html)}--${boundary}--\r\n`;
   if (dkim) headers.unshift(["DKIM-Signature", dkimSign(headers, body, domain, dkim.selector, dkim.key)]);
   const head = headers.map(([n, v]) => `${n}: ${v}`).join("\r\n");
   return { data: `${head}\r\n\r\n${body}.`, headers, body };
@@ -385,7 +396,9 @@ async function mxHosts(domain: string): Promise<string[]> {
 }
 
 async function deliverTo(host: string, helo: string, from: string, to: string, data: string): Promise<void> {
-  const sock = net.connect({ host, port: 25 });
+  // IPv4 only: the SPF record and the PTR (reverse DNS) cover this server's
+  // IPv4 address; mail sent over an unlisted IPv6 lands in spam or bounces.
+  const sock = net.connect({ host, port: 25, family: 4 });
   sock.setTimeout(30_000, () => sock.destroy(new Error("SMTP timeout (port 25)")));
   const conn = new Conn(sock);
   try {

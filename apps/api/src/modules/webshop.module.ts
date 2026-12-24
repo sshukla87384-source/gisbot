@@ -37,6 +37,10 @@ import {
   takeBotLogin,
   type TelegramLogin,
   getPaymentRails,
+  binanceOffered,
+  webBinanceCheckout,
+  webBnplInfo,
+  verifyBinanceByTxnId,
   getUpiAutoPolicy,
   getInrPerUsdt,
   hasUpiUtrBeenUsed,
@@ -115,7 +119,10 @@ const buyBody = z.object({
   quoteMinor: z.number().int().min(1).max(10_000_000_000),
   quoteCurrency: z.enum(["USD", "INR"]),
   idem: z.string().min(8).max(64).regex(/^[A-Za-z0-9._-]+$/),
+  pay: z.enum(["wallet", "bnpl"]).optional(),
 });
+const binanceBody = z.object({ variantId: z.string().min(1).max(64), qty: z.number().int().min(1).max(100_000), useWallet: z.boolean().optional() });
+const binanceTxnBody = z.object({ orderId: z.string().min(5).max(40), txnId: z.string().min(6).max(64).regex(/^[A-Za-z0-9_-]+$/) });
 const emailBody = z.object({ email: z.string().min(3).max(254) });
 const codeBody = z.object({ email: z.string().min(3).max(254), code: z.string().regex(/^\d{6}$/), ref: z.string().max(40).optional() });
 const applyBody = z.object({
@@ -150,6 +157,18 @@ async function upiWebInfo(): Promise<{ enabled: boolean; maxInr: number | null }
   if (rails && !rails.upiEnabled) return { enabled: false, maxInr: null };
   const caps = [pol?.maxMinor ?? 0, rails?.upiMaxMinor ?? 0].filter((n) => n > 0);
   return { enabled: true, maxInr: caps.length ? Math.min(...caps) / 100 : null };
+}
+
+/** Binance Pay for the website: on when the rail is on; the owner's pay link (+ its QR) when set. */
+async function binanceWebInfo(): Promise<{ enabled: boolean; link: string | null; qr: string | null }> {
+  if (!(await binanceOffered().catch(() => false))) return { enabled: false, link: null, qr: null };
+  const link = (await getPaymentRails().catch(() => null))?.binancePayLink ?? null;
+  if (!link) return { enabled: true, link: null, qr: null };
+  const redis = getRedis();
+  const ck = `binqr:${createHash("sha256").update(link).digest("hex").slice(0, 16)}`;
+  let qr = await redis.get(ck).catch(() => null);
+  if (!qr) { qr = await upiQr(link); if (qr) await redis.set(ck, qr, "EX", 86_400).catch(() => undefined); }
+  return { enabled: true, link, qr };
 }
 
 /** The QR picture comes from the bot (it has the QR library). Null when it can't. */
@@ -282,6 +301,7 @@ export class WebShopController {
       googleLogin: googleLoginAvailable(),
       networks: nets.map((n) => ({ code: n.code, label: n.label, asset: n.asset, chain: n.chain, emoji: n.emoji })),
       upi: await upiWebInfo(),
+      binance: (await binanceWebInfo()).enabled,
     };
   }
 
@@ -521,7 +541,8 @@ export class WebShopController {
   async me(@Req() req: ApiRequest) {
     const user = await this.who(req);
     const [profile, wallet] = await Promise.all([miniAppProfileFull(user.id, user.telegramId), miniAppWallet(user.id)]);
-    return { ...profile, email: user.email, balanceMinor: wallet.balanceMinor, walletCurrency: wallet.currency };
+    const bnpl = await webBnplInfo(user.id).catch(() => null);
+    return { ...profile, email: user.email, balanceMinor: wallet.balanceMinor, walletCurrency: wallet.currency, bnpl };
   }
 
   @Get("orders")
@@ -590,7 +611,7 @@ export class WebShopController {
     }
     const quote = { totalMinor: b.data.quoteMinor, currency: b.data.quoteCurrency as Currency };
     try {
-      const r = await miniAppBuyWithWallet({ id: user.id, telegramId: user.telegramId, currency: user.currency, email: user.email }, b.data.variantId, b.data.qty, quote, { source: "WEB" });
+      const r = await miniAppBuyWithWallet({ id: user.id, telegramId: user.telegramId, currency: user.currency, email: user.email }, b.data.variantId, b.data.qty, quote, { source: "WEB", rail: b.data.pay === "bnpl" ? "bnpl" : "wallet" });
       // A refusal (balance, stock, price change) frees the key so the same click can be retried.
       if (r.ok) await redis.set(idemKey, JSON.stringify(r), "EX", 900).catch(() => undefined);
       else await redis.del(idemKey).catch(() => undefined);
@@ -599,6 +620,53 @@ export class WebShopController {
       // Unknown outcome: keep the key for its TTL so a blind retry cannot buy twice.
       throw e;
     }
+  }
+
+  /**
+   * 🟡 Pay one product with Binance Pay: an order that waits for an exact,
+   * unique USDT amount. Auto-confirmed when it lands (or by the Binance Order
+   * ID the customer pastes), then delivered like any other order.
+   */
+  @Post("checkout/binance")
+  @Header("Cache-Control", "no-store")
+  async binanceCheckout(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await this.requireReseller(user.id);
+    await limit(`binco:${user.id}`, 8, 600);
+    const b = binanceBody.safeParse(body);
+    if (!b.success) throw new ApiError(400, "VALIDATION", "Bad request — please reload the page.");
+    const r = await webBinanceCheckout({ id: user.id, currency: user.currency }, b.data.variantId, b.data.qty, b.data.useWallet === true);
+    if (!r.ok) throw new ApiError(400, r.reason.toUpperCase(), r.message);
+    const info = await binanceWebInfo();
+    return { ...r, link: info.link, qr: info.qr };
+  }
+
+  /** 🟡 "I've paid": the Binance Order ID / transaction ID from the receipt → confirmed now. */
+  @Post("checkout/binance/verify")
+  async binanceVerify(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await limit(`binvf:${user.id}`, 10, 600);
+    const b = binanceTxnBody.safeParse(body);
+    if (!b.success) throw new ApiError(400, "VALIDATION", "Paste the Order ID from your Binance payment receipt.");
+    const r = await verifyBinanceByTxnId(b.data.orderId, b.data.txnId, user.id);
+    if (r.ok) return { status: "paid", orderNumber: r.orderNumber };
+    const msg: Record<string, string> = {
+      NOT_FOUND: "We can't see that payment yet — wait a minute and try again, or check the Order ID.",
+      AMOUNT_MISMATCH: "That payment's amount doesn't match this order. Our team will check it — tap Support if you need help.",
+      ALREADY_USED: "That Binance payment was already used for another order.",
+      NO_API: "Automatic checking is off — our team will confirm your payment shortly.",
+      ORDER_NOT_PENDING: "This order is no longer waiting for payment — check 📦 Orders.",
+      WRONG_USER: "That order isn't yours.",
+      TOO_OLD: "That payment was made before this order was created.",
+      TOO_LATE: "That payment is too old to match automatically — please contact support.",
+      SESSION_EXPIRED: "This payment window expired — please start a new order.",
+    };
+    if (r.reason === "NO_API" || r.reason === "AMOUNT_MISMATCH") {
+      await enqueueAdminAlert(`🟡 <b>Website Binance payment to check</b>\nOrder id <code>${escH(b.data.orderId)}</code> · Binance ref <code>${escH(b.data.txnId)}</code> · ${escH(r.reason)}\nConfirm it in 🧾 Orders if it arrived.`).catch(() => undefined);
+    }
+    return { status: "pending", reason: r.reason, message: msg[r.reason] ?? "Not confirmed yet." };
   }
 
   @Post("topup/crypto")

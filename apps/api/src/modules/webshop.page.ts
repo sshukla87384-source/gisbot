@@ -107,6 +107,21 @@ header.top{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);backgroun
 .field{display:block;width:100%;background:var(--card);border:1px solid var(--line);border-radius:14px;color:var(--tx);padding:12px 14px;font-size:16px;font-family:inherit;outline:0;margin:6px 0 12px}
 .nets{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:6px 0 12px}
 .net{background:var(--card);border:2px solid transparent;border-radius:14px;padding:10px;cursor:pointer;font-size:13px;font-weight:700}.net.sel{border-color:var(--acc2)}
+.cosum{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin-bottom:14px}
+.cosum .row{display:flex;justify-content:space-between;gap:10px;font-size:14px;padding:3px 0;color:var(--mut)}.cosum .row b{color:var(--tx)}
+.cosum .tot{border-top:1px solid var(--line);margin-top:8px;padding-top:10px;font-size:16px}.cosum .tot b{font-size:20px}
+.paylist{display:grid;gap:9px;margin:4px 0 12px}
+.payopt{display:flex;align-items:center;gap:12px;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px 14px;cursor:pointer;text-align:left;color:var(--tx);font:inherit;width:100%}
+.payopt .ic{font-size:24px;width:34px;text-align:center}.payopt .tx{flex:1;min-width:0}.payopt b{display:block;font-size:15px}.payopt small{display:block;color:var(--mut);font-size:12.5px;margin-top:2px}
+.payopt .rd{width:20px;height:20px;border-radius:50%;border:2px solid var(--mut);flex:0 0 auto}
+.payopt.picked{border-color:var(--acc2);background:var(--card2)}.payopt.picked .rd{border-color:var(--acc2);box-shadow:inset 0 0 0 4px var(--bg),inset 0 0 0 10px var(--acc2)}
+.payopt.dis{opacity:.5;cursor:not-allowed}
+.paytag{font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:999px;background:rgba(34,197,94,.18);color:#86efac;margin-left:6px;vertical-align:middle}
+.bincard{text-align:center}.bincard .amt{font-size:30px;font-weight:800;letter-spacing:.5px;margin:4px 0}
+.bincard img.qr{width:200px;height:200px;border-radius:14px;background:#fff;padding:8px;margin:10px auto;display:block}
+.steps4{text-align:left;background:var(--card);border-radius:14px;padding:12px 16px;margin:12px 0;font-size:13.5px;color:var(--mut)}.steps4 li{margin:4px 0 4px 16px}
+.waitln{display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;margin:10px 0}.waitln i{width:9px;height:9px;border-radius:50%;background:var(--warn);animation:pl 1.2s infinite}
+@keyframes pl{50%{opacity:.25}}
 .toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:#22263f;border:1px solid var(--line);color:var(--tx);padding:12px 16px;border-radius:14px;font-size:14px;z-index:60;display:none;max-width:90vw;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;display:none;background:rgba(18,21,42,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .tab{flex:1;text-align:center;padding:9px 0 7px;font-size:11px;color:var(--mut);cursor:pointer;font-weight:600}.tab span{display:block;font-size:21px;line-height:1.25}.tab.on{color:#fff}
@@ -233,7 +248,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
       <div class="faq">
         <details><summary>How fast is delivery?</summary><p>Products marked ⚡ Instant are delivered the moment you pay. Items marked 🕐 are prepared by our team, usually within a few hours — you get an email when they are ready.</p></details>
         <details><summary>Do I need Telegram?</summary><p>No. Log in with Google or with a code sent to your email. If you also use our Telegram bot, link it from Account and both share one wallet and order list.</p></details>
-        <details><summary>How do I pay?</summary><p>From your wallet. Add balance with crypto (USDT on several networks and more) — it is credited automatically once the payment confirms.</p></details>
+        <details><summary>How do I pay?</summary><p>Tap Buy, check your order, then pick how to pay: your wallet, UPI, Binance Pay, crypto (USDT on several networks and more) or Pay Later when it is enabled for you. UPI and crypto payments go to your wallet and the order is placed automatically once they confirm.</p></details>
         <details><summary>What if something doesn't work?</summary><p>Inside the warranty period we replace it. Open the order in 📦 Orders and contact support with the order number.</p></details>
         <details><summary>Where do I find what I bought?</summary><p>Everything is saved in 📦 Orders, with copy buttons. It is also emailed to you.</p></details>
       </div>
@@ -583,8 +598,8 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     if (v && v.inStock && v.priceMinor != null) {
       h += '<div class="qty"><button id="qm">−</button><input id="qi" inputmode="numeric" value="' + cur.qty + '"><button id="qp">+</button><span class="sub">' + (v.stock == null ? "Any quantity" : v.stock + " available") + '</span></div>'
         + '<div class="total"><span>Total</span><b>' + money(total, p.currency) + '</b></div>'
-        + '<button class="btn ok block" id="buy">⚡ Buy now — ' + money(total, p.currency) + '</button>'
-        + '<div class="sub" style="margin-top:10px;text-align:center">Paid from your wallet · not enough? Top up with UPI or crypto in one step.' + (cfg.bot && p.slug ? ' Prefer Binance? <a target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=p_' + esc(p.slug) + '">Buy in Telegram</a>' : "") + '</div>';
+        + '<button class="btn ok block" id="buy">🛒 Buy now — ' + money(total, p.currency) + '</button>'
+        + '<div class="sub" style="margin-top:10px;text-align:center">You choose how to pay on the next step: 👛 Wallet' + (cfg.upi && cfg.upi.enabled ? ' · 🇮🇳 UPI' : '') + (cfg.binance ? ' · 🟡 Binance Pay' : '') + (cfg.networks.length ? ' · 🪙 Crypto' : '') + '. Nothing is charged until you confirm.</div>';
     } else {
       h += '<button class="btn ghost block" disabled>❌ Sold out</button>' + (cfg.bot && p.slug ? '<div class="sub" style="margin-top:10px;text-align:center"><a target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=p_' + esc(p.slug) + '">🔔 Get notified in Telegram</a></div>' : "");
     }
@@ -593,23 +608,122 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     Array.prototype.forEach.call(document.querySelectorAll("[data-v]"), function(el){ el.onclick = function(){ var x = p.variants.filter(function(y){ return y.id === el.getAttribute("data-v"); })[0]; if (x && x.inStock) { cur.v = x; cur.qty = 1; renderProduct(); } }; });
     var setQ = function(n){ n = Math.max(1, Math.min(maxQ, Math.floor(Number(n) || 1))); cur.qty = n; renderProduct(); };
     if ($("qm")) { $("qm").onclick = function(){ setQ(cur.qty - 1); }; $("qp").onclick = function(){ setQ(cur.qty + 1); }; $("qi").onchange = function(){ setQ($("qi").value); }; }
-    if ($("buy")) $("buy").onclick = function(){ if (!me) { needLogin(function(){ openProduct(p.id); }); return; } buy(total); };
+    if ($("buy")) $("buy").onclick = function(){ if (!me) { needLogin(function(){ openProduct(p.id); }); return; } checkout(total); };
   }
-  function buy(total){
-    var b = $("buy"); b.disabled = true; b.textContent = "⏳ Processing…";
-    // One key per click: a retry of THIS request returns the same order, never a second one.
-    var key = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
-    api("buy", { variantId: cur.v.id, qty: cur.qty, quoteMinor: total, quoteCurrency: cur.p.currency, idem: key }).then(function(r){
+  // ── checkout: confirm the order, then choose how to pay ──
+  // Nothing is ever charged on the first tap: the buyer sees the order and
+  // picks Wallet / UPI / Binance Pay / Crypto / Pay Later, then confirms.
+  var pendingBuy = null;
+  function idemKey(){ return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2); }
+  function checkout(total){
+    var p = cur.p, v = cur.v, cy = p.currency, qty = cur.qty;
+    var same = me.walletCurrency === cy, bal = me.balanceMinor || 0;
+    var walletOk = !same || bal >= total;
+    var shortfall = same ? Math.max(100, total - bal) : null;
+    var bn = me.bnpl && me.bnpl.availableMinor > 0 ? me.bnpl : null;
+    var bnOk = bn && (bn.currency !== cy || bn.availableMinor >= total);
+    var opts = [{ id: "wallet", ic: "👛", t: "Wallet", d: "Balance " + money(bal, me.walletCurrency) + (walletOk ? "" : " · " + money(total - bal, cy) + " short — top up & buy in one step"), tag: walletOk ? "Instant" : "" }];
+    if (cfg.upi && cfg.upi.enabled) opts.push({ id: "upi", ic: "🇮🇳", t: "UPI", d: "GPay, PhonePe, Paytm — any UPI app" });
+    if (cfg.binance) opts.push({ id: "binance", ic: "🟡", t: "Binance Pay", d: "Pay in the Binance app — confirmed automatically", tag: "Auto" });
+    if (cfg.networks.length) opts.push({ id: "crypto", ic: "🪙", t: "Crypto", d: "USDT and more — " + cfg.networks.length + " network" + (cfg.networks.length > 1 ? "s" : "") });
+    if (bn) opts.push({ id: "bnpl", ic: "🕐", t: "Pay Later", d: "Available " + money(bn.availableMinor, bn.currency) + (bnOk ? " — get it now, pay later" : " — not enough for this order"), dis: !bnOk });
+    var sel = walletOk ? "wallet" : (opts[1] ? opts[1].id : "wallet");
+    var useW = false;
+    var label = function(){
+      return { wallet: walletOk ? "✅ Pay " + money(total, cy) + " from wallet" : "➕ Top up " + (shortfall ? money(shortfall, cy) : "") + " & buy", upi: "🇮🇳 Pay " + money(same ? (walletOk ? total : shortfall) : total, cy) + " with UPI", binance: "🟡 Pay with Binance", crypto: "🪙 Pay with crypto", bnpl: "🕐 Buy now, pay later" }[sel];
+    };
+    var draw = function(){
+      var vn = v.name && !/^standard$/i.test(v.name) ? v.name : "";
+      var h = '<div class="cosum"><div class="row"><span>' + esc((p.iconEmoji ? p.iconEmoji + " " : "") + p.name) + (vn ? " · " + esc(vn) : "") + '</span></div>'
+        + '<div class="row"><span>Quantity</span><b>' + qty + '</b></div>'
+        + '<div class="row"><span>Price</span><b>' + money(Math.round(total / qty), cy) + (qty > 1 ? " × " + qty : "") + '</b></div>'
+        + '<div class="row tot"><span>Total</span><b>' + money(total, cy) + '</b></div></div>'
+        + '<div class="sub" style="margin:0 0 8px">Choose how to pay</div><div class="paylist">'
+        + opts.map(function(o){ return '<button type="button" class="payopt' + (o.id === sel ? " picked" : "") + (o.dis ? " dis" : "") + '" data-pay="' + o.id + '"' + (o.dis ? " disabled" : "") + '><span class="ic">' + o.ic + '</span><span class="tx"><b>' + esc(o.t) + (o.tag ? '<span class="paytag">' + esc(o.tag) + '</span>' : "") + '</b><small>' + esc(o.d) + '</small></span><span class="rd"></span></button>'; }).join("")
+        + '</div>'
+        + (sel === "binance" && same && bal > 0 && bal < total ? '<label class="sub" style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><input type="checkbox" id="useW"' + (useW ? " checked" : "") + '> Use my wallet balance (' + money(bal, cy) + ') first</label>' : "")
+        + (sel === "upi" || sel === "crypto" || (sel === "wallet" && !walletOk) ? '<div class="sub" style="margin:0 0 10px">💡 The payment is added to your wallet and your order is placed <b>automatically</b> as soon as it is confirmed.</div>' : "")
+        + '<button class="btn ok block" id="payGo">' + label() + '</button>'
+        + '<div class="sub" style="margin-top:8px;text-align:center">🔒 Secure checkout · nothing is charged until you confirm</div>';
+      openModal("🧾 Confirm your order", h);
+      Array.prototype.forEach.call(document.querySelectorAll("[data-pay]"), function(el){ el.onclick = function(){ if (el.disabled) return; sel = el.getAttribute("data-pay"); draw(); }; });
+      if ($("useW")) $("useW").onchange = function(){ useW = $("useW").checked; };
+      $("payGo").onclick = function(){
+        var btn = $("payGo");
+        var pb = { pid: p.id, variantId: v.id, qty: qty, total: total, currency: cy };
+        if (sel === "wallet" && walletOk) { placeOrder(pb, "wallet", btn); return; }
+        if (sel === "bnpl") { placeOrder(pb, "bnpl", btn); return; }
+        if (sel === "binance") { payBinance(pb, useW, btn); return; }
+        // UPI / crypto / wallet short: top up first, the order follows automatically.
+        pendingBuy = pb;
+        topupModal(same ? (sel === "wallet" ? shortfall : (walletOk ? total : shortfall)) : null, "Pay " + money(same && !walletOk ? shortfall : total, cy) + " — once it's confirmed, your order is placed automatically.", sel === "crypto" ? "crypto" : (sel === "upi" ? "upi" : null));
+      };
+    };
+    draw();
+  }
+  function placeOrder(pb, pay, btn){
+    if (btn) { btn.disabled = true; btn.textContent = "⏳ Processing…"; }
+    // One key per confirm: a retry of THIS request returns the same order, never a second one.
+    api("buy", { variantId: pb.variantId, qty: pb.qty, quoteMinor: pb.total, quoteCurrency: pb.currency, idem: idemKey(), pay: pay }).then(function(r){
       if (!r.ok) {
-        if (r.reason === "insufficient") { b.disabled = false; renderProduct(); topupModal(me && cur.p.currency === me.walletCurrency && me.walletCurrency === me.currency ? Math.max(100, total - (me.balanceMinor || 0)) : null, "Your wallet balance is too low for this order. Top up and come back — it takes a minute."); return; }
-        toast(r.message); b.disabled = false; renderProduct(); if (r.reason === "price_changed") openProduct(cur.p.id); return;
+        if (r.reason === "insufficient" && pay === "wallet") { pendingBuy = pb; topupModal(me && pb.currency === me.walletCurrency ? Math.max(100, pb.total - (me.balanceMinor || 0)) : null, "Your wallet balance is too low for this order. Top up — the order is placed automatically after."); return; }
+        toast(r.message); if (btn) { btn.disabled = false; btn.textContent = "Try again"; } if (r.reason === "price_changed") openProduct(pb.pid); return;
       }
       loadMe(); success(r);
     }).catch(function(e){
       // No answer is not "not bought": the order may still be going through.
-      if (!e.status || e.status >= 500 || e.code === "IN_PROGRESS") { b.textContent = "⏳ Still processing — check 📦 Orders"; toast("Check 📦 Orders in a moment before trying again."); return; }
-      toast(e.message); b.disabled = false; renderProduct();
+      if (!e.status || e.status >= 500 || e.code === "IN_PROGRESS") { if (btn) btn.textContent = "⏳ Still processing — check 📦 Orders"; toast("Check 📦 Orders in a moment before trying again."); return; }
+      toast(e.message); if (btn) { btn.disabled = false; btn.textContent = "Try again"; }
     });
+  }
+  // After a top-up made for an order: place that order now.
+  function resumeBuy(){
+    var pb = pendingBuy; pendingBuy = null; if (!pb) return false;
+    openModal("⏳ Completing your order", '<div class="waitln"><i></i> Payment received — placing your order…</div>');
+    loadMe().then(function(){ placeOrder(pb, "wallet", null); });
+    return true;
+  }
+  function payBinance(pb, useWallet, btn){
+    btn.disabled = true; btn.textContent = "⏳ Preparing…";
+    api("checkout/binance", { variantId: pb.variantId, qty: pb.qty, useWallet: !!useWallet }).then(function(r){
+      if (useWallet) loadMe();
+      var h = '<div class="bincard"><p class="sub">Order <b>' + esc(r.orderNumber) + '</b>' + (r.walletUsedMinor ? ' · ' + money(r.walletUsedMinor, r.currency) + ' paid from wallet' : '') + ' · send exactly</p>'
+        + '<div class="amt">' + esc(r.amount) + ' ' + esc(r.asset) + '</div>' + copyBtn(r.amount)
+        + '<div class="kv" style="text-align:left;margin-top:12px"><div class="l">Binance Pay ID</div><div class="v"><code>' + esc(r.uid) + '</code>' + copyBtn(r.uid) + '</div></div>'
+        + (r.link ? '<a class="btn block" style="margin-top:10px;background:linear-gradient(135deg,#f0b90b,#f8d12f);color:#1e2026" href="' + esc(r.link) + '" target="_blank" rel="noopener">⚡ Pay in Binance app</a>' : '')
+        + (r.qr ? '<img class="qr" src="' + esc(r.qr) + '" alt="Binance Pay QR"><div class="sub">On a computer? Scan this with the Binance app.</div>' : '')
+        + '<ol class="steps4"><li>' + (r.link ? 'Tap <b>Pay in Binance app</b> (or scan the QR) — we are already the recipient.' : 'Open Binance → <b>Pay</b> → <b>Send</b> → paste the <b>Pay ID</b> above.') + '</li><li>Enter <b>exactly ' + esc(r.amount) + ' ' + esc(r.asset) + '</b> — this amount is unique to your order.</li><li>Confirm in Binance. That&#39;s it — we detect it and deliver automatically.</li></ol>'
+        + '<div class="waitln" id="binSt"><i></i> Waiting for your payment…</div><div class="sub" id="binTm"></div>'
+        + '<details style="text-align:left;margin-top:12px"><summary class="sub" style="cursor:pointer">Paid but still waiting? Paste your Binance Order ID</summary><div style="display:flex;gap:8px;margin-top:8px"><input id="binTx" placeholder="Order ID from the Binance receipt" style="flex:1;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 12px;color:var(--tx);font:inherit"><button class="btn" id="binVf" style="padding:10px 14px">Check</button></div></details>'
+        + '</div>';
+      openModal("🟡 Pay with Binance", h);
+      var exp = r.expiresAt ? Date.parse(r.expiresAt) : 0, done = false;
+      var finish = function(o){
+        done = true; clearInterval(closeModal._poll); loadMe();
+        var pend = (o.items || []).filter(function(i){ return !i.fulfilledAt; }).length;
+        success({ orderNumber: o.orderNumber, totalMinor: o.totalMinor, currency: o.currency, delivered: o.delivered || [], pendingManual: o.delivered && o.delivered.length ? 0 : pend });
+      };
+      var check = function(){
+        if (done) return;
+        if (exp) { var left = Math.max(0, exp - Date.now()); var mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000); if ($("binTm")) $("binTm").textContent = left > 0 ? "Time left: " + mm + ":" + (ss < 10 ? "0" : "") + ss : "This payment window has ended."; }
+        api("orders/" + encodeURIComponent(r.orderId)).then(function(o){
+          if (!o || done) return;
+          if (o.status === "PENDING_PAYMENT") return;
+          if (o.status === "EXPIRED" || o.status === "CANCELLED") { done = true; clearInterval(closeModal._poll); if ($("binSt")) $("binSt").innerHTML = "⌛ This order expired unpaid. If you already paid, contact support with your Binance receipt."; return; }
+          finish(o);
+        }).catch(function(){});
+      };
+      clearInterval(closeModal._poll); closeModal._poll = setInterval(check, 6000); check();
+      $("binVf").onclick = function(){
+        var t = ($("binTx").value || "").trim(); if (t.length < 6) { toast("Paste the Order ID from your Binance receipt"); return; }
+        $("binVf").disabled = true;
+        api("checkout/binance/verify", { orderId: r.orderId, txnId: t }).then(function(x){
+          $("binVf").disabled = false;
+          if (x.status === "paid") { toast("✅ Payment confirmed"); check(); setTimeout(check, 1500); return; }
+          toast(x.message);
+        }).catch(function(e){ $("binVf").disabled = false; toast(e.message); });
+      };
+    }).catch(function(e){ toast(e.message); btn.disabled = false; btn.textContent = "🟡 Pay with Binance"; });
   }
   function valuesHtml(list){
     return list.map(function(d){ return '<div class="panel" style="margin:10px 0;padding:14px"><b>' + esc(d.productName) + (d.variantName && !/^standard$/i.test(d.variantName) ? " · " + esc(d.variantName) : "") + '</b>' + (d.replaced ? ' <span class="pill r">replaced</span>' : "")
@@ -630,11 +744,12 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
   }
 
   // ── top up (UPI · crypto) ──
-  function topupModal(needMinor, note){
-    if (!me) { needLogin(function(){ topupModal(needMinor, note); }); return; }
+  function topupModal(needMinor, note, force){
+    if (!me) { needLogin(function(){ topupModal(needMinor, note, force); }); return; }
     var upiOn = !!(cfg.upi && cfg.upi.enabled), cryOn = cfg.networks.length > 0;
     if (!upiOn && !cryOn) { openModal("➕ Add balance", '<p>' + (note ? esc(note) + "<br><br>" : "") + 'Top-up is not available on the website right now.</p>' + (cfg.bot ? '<a class="btn block" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=topup">Top up in Telegram</a>' : "")); return; }
     var method = upiOn && (me.walletCurrency === "INR" || me.currency === "INR" || !cryOn) ? "upi" : (cryOn ? "crypto" : "upi");
+    if (force === "upi" && upiOn) method = "upi"; else if (force === "crypto" && cryOn) method = "crypto";
     var draw = function(){
       var tabs = (upiOn && cryOn) ? '<div class="nets" style="margin-bottom:12px"><div class="net' + (method === "upi" ? " sel" : "") + '" data-m="upi">🇮🇳 UPI</div><div class="net' + (method === "crypto" ? " sel" : "") + '" data-m="crypto">🪙 Crypto</div></div>' : "";
       openModal("➕ Add balance", (note ? '<p>' + esc(note) + '</p>' : "") + tabs + '<div id="tbody"></div>');
@@ -673,7 +788,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
       if (u.length !== 12) { toast("The UTR has 12 digits"); return; }
       $("usub").disabled = true; $("usub").textContent = "🔎 Verifying…";
       api("topup/upi/utr", { utr: u }).then(function(x){
-        if (x.status === "credited") { loadMe(); toast("✅ " + x.credited + " added to your wallet"); setTimeout(function(){ closeModal(); if (cur) openProduct(cur.p.id); else go("wallet"); }, 1200); return; }
+        if (x.status === "credited") { loadMe(); toast("✅ " + x.credited + " added to your wallet"); setTimeout(function(){ if (resumeBuy()) return; closeModal(); if (cur) openProduct(cur.p.id); else go("wallet"); }, 1200); return; }
         openModal("🧾 Payment submitted", '<p>Thanks! We got your UTR <code>' + esc(u) + '</code>.</p><p>' + (x.status === "checking" ? "🔄 It hasn't reached our bank feed yet — we keep checking automatically and credit <b>" + esc(x.credit) + "</b> the moment it does (usually a few minutes)." : "🧑‍💼 Our team is verifying it now — <b>" + esc(x.credit) + "</b> is credited as soon as it clears.") + '</p><button class="btn block" id="uok">OK</button>');
         $("uok").onclick = function(){ closeModal(); loadMe(); };
       }).catch(function(e){ toast(e.message); $("usub").disabled = false; $("usub").textContent = "Submit payment"; });
@@ -707,7 +822,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     var check = function(){ api("topup/" + encodeURIComponent(t.id)).then(function(s){
       var m = { waiting: "⏳ Waiting for your payment…", confirming: "🔄 Seen on-chain — confirming…", partially_paid: "⚠️ Received " + s.received + " of " + s.expected + " — send the rest to the same address", finished: "✅ Paid!", expired: "⌛ Window expired" };
       $("tst").textContent = s.credited ? "✅ Credited to your wallet!" : (m[s.status] || s.status);
-      if (s.credited) { clearInterval(closeModal._poll); loadMe(); toast("✅ Balance added"); setTimeout(function(){ closeModal(); if (cur) openProduct(cur.p.id); else go("wallet"); }, 1600); }
+      if (s.credited) { clearInterval(closeModal._poll); loadMe(); toast("✅ Balance added"); setTimeout(function(){ if (resumeBuy()) return; closeModal(); if (cur) openProduct(cur.p.id); else go("wallet"); }, 1600); }
     }).catch(function(){}); };
     $("tchk").onclick = check;
     clearInterval(closeModal._poll);

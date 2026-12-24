@@ -11,6 +11,7 @@ import { publicImageUrl } from "./miniapp.service.js";
 import { getRedis, invalidate } from "./redis.js";
 import { enqueueEmail } from "./queues.js";
 import { emailSendingConfigured } from "./smtp.js";
+import { otpEmail } from "./email-layout.js";
 
 /**
  * The shop as a normal website (apps/api serves the page at /shop).
@@ -211,12 +212,8 @@ const codeHash = (email: string, code: string) => createHmac("sha256", sessionKe
 export async function sendEmailLoginCode(email: string): Promise<void> {
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await getRedis().set(codeKey(email), JSON.stringify({ h: codeHash(email, code), t: 0 }), "EX", CODE_TTL_SEC);
-  const store = loadConfig().STORE_NAME;
-  await enqueueEmail({
-    to: email,
-    subject: `${code} is your ${store} login code`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:480px"><h2>${store.replace(/</g, "&lt;")}</h2><p>Your login code:</p><p style="font-size:32px;font-weight:bold;letter-spacing:6px;margin:10px 0">${code}</p><p style="color:#666">It works for 10 minutes. If you didn't try to log in, ignore this email — nobody can get in without this code.</p></div>`,
-  });
+  const mail = otpEmail(code, { purpose: "login", minutes: Math.round(CODE_TTL_SEC / 60) });
+  await enqueueEmail({ to: email, subject: mail.subject, html: mail.html, text: mail.text });
 }
 
 /** True once, for the right code; wrong codes count towards the limit. */

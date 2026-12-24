@@ -384,9 +384,9 @@ export async function adjustBnplLimit(userId: string, deltaMinor: number): Promi
 }
 
 /** Checkout on BNPL credit: deliver now, add to the user's outstanding balance. */
-export async function checkoutWithBnpl(userId: string, channel: "DIRECT" | "API" = "DIRECT", opts: { maxTotalMinor?: number } = {}): Promise<CheckoutResult> {
+export async function checkoutWithBnpl(userId: string, channel: "DIRECT" | "API" = "DIRECT", opts: { maxTotalMinor?: number; direct?: Array<{ variantId: string; quantity: number }>; source?: "WEB" } = {}): Promise<CheckoutResult> {
   const masterKey = loadConfig().ENCRYPTION_MASTER_KEY;
-  const units = await cartUnitsFor(userId);
+  const units = opts.direct ? opts.direct.reduce((s, l) => s + Math.max(0, l.quantity), 0) : await cartUnitsFor(userId);
   const result = await prisma.$transaction(
     async (tx): Promise<CheckoutResult> => {
       const rows = await tx.$queryRaw<Array<{ id: string; currency: Currency; bnplLimitMinor: number; bnplOutstandingMinor: number; firstPurchaseAt: Date | null; referredById: string | null }>>`
@@ -395,9 +395,9 @@ export async function checkoutWithBnpl(userId: string, channel: "DIRECT" | "API"
       if (!u) throw new CoreError("USER_NOT_FOUND");
       const currency = u.currency;
 
-      const lines = await priceCart(tx, userId, currency, channel);
+      const lines = await priceCart(tx, userId, currency, channel, opts.direct);
       const subtotalMinor = lines.reduce((s, l) => s + l.unitPriceMinor * l.quantity, 0);
-      const coupon = await resolveCartCouponTx(tx, userId, currency, subtotalMinor, couponLines(lines));
+      const coupon = opts.direct ? null : await resolveCartCouponTx(tx, userId, currency, subtotalMinor, couponLines(lines));
       const discountMinor = coupon?.discountMinor ?? 0;
       const totalMinor = Math.max(0, subtotalMinor - discountMinor);
       // Never take on more debt than the confirm screen quoted (the cart or a
@@ -414,7 +414,7 @@ export async function checkoutWithBnpl(userId: string, channel: "DIRECT" | "API"
           orderNumber, userId, status: "PAID", currency,
           subtotalMinor, discountMinor, couponId: coupon?.couponId ?? null,
           walletUsedMinor: 0, bnplMinor: totalMinor, totalMinor: 0, paidAt: new Date(),
-          channel,
+          channel: channel === "DIRECT" && opts.source ? opts.source : channel,
         },
       });
       if (coupon) await recordCouponUseTx(tx, coupon.couponId, userId, order.id, discountMinor);
@@ -435,9 +435,11 @@ export async function checkoutWithBnpl(userId: string, channel: "DIRECT" | "API"
         isFirst: u.firstPurchaseAt === null,
       });
       await tx.user.updateMany({ where: { id: userId, firstPurchaseAt: null }, data: { firstPurchaseAt: new Date() } });
-      const cart = await tx.cart.findUnique({ where: { userId } });
-      if (cart) await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
-      await tx.auditLog.create({ data: { actorId: userId, actorType: "USER", action: "order.checkout.bnpl", entityType: "Order", entityId: order.id, after: { orderNumber, totalMinor, currency } } });
+      if (!opts.direct) {
+        const cart = await tx.cart.findUnique({ where: { userId } });
+        if (cart) await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
+      }
+      await tx.auditLog.create({ data: { actorId: userId, actorType: "USER", action: opts.direct ? "order.checkout.bnpl.direct" : "order.checkout.bnpl", entityType: "Order", entityId: order.id, after: { orderNumber, totalMinor, currency } } });
 
       return { orderId: order.id, orderNumber, totalMinor, currency, status: finalStatus, deliveries, pendingManualItems };
     },

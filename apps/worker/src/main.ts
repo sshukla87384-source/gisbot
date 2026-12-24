@@ -318,7 +318,7 @@ async function main(): Promise<void> {
     async (job) => {
       // Mail set up in the admin panel (SMTP or Resend) or in .env.
       if ((await loadMailSettings()).mode !== "none") {
-        await sendMailNow({ to: job.data.to, subject: job.data.subject, html: job.data.html });
+        await sendMailNow({ to: job.data.to, subject: job.data.subject, html: job.data.html, ...(job.data.text ? { text: job.data.text } : {}) });
         return;
       }
       if (!resend || !config.EMAIL_FROM) {

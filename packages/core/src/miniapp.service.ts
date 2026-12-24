@@ -9,7 +9,7 @@ import { getRedis } from "./redis.js";
 import { productRatings } from "./followup.service.js";
 import { getHideSoldOut, stockMapFor, UNLIMITED_STOCK } from "./catalog/catalog.service.js";
 import { getLedger, getWallet } from "./wallet/wallet.service.js";
-import { checkoutWithWallet, type CheckoutResult } from "./orders/checkout.service.js";
+import { checkoutWithBnpl, checkoutWithWallet, getBnplStatus, type CheckoutResult } from "./orders/checkout.service.js";
 import { listOrders, revealOrderDeliveries } from "./orders/order.service.js";
 import { copyButtonsFor, buildCombinedDeliveryText, buildDeliveryText, buildDeliveryTxt, combinedDeliveryButtons, credsOf, DELIVERY_FILE_THRESHOLD, type DeliveryLine } from "./orders/assign.js";
 import { DELIVERY_FOLLOWUP, deliveryButtons, enqueueEmail, enqueueTelegramDocument, enqueueTelegramMessage } from "./queues.js";
@@ -308,7 +308,8 @@ export async function miniAppBuyWithWallet(
   variantId: string,
   qty: number,
   quote?: { totalMinor: number; currency: Currency },
-  opts: { source?: "WEB" } = {},
+  /** rail "bnpl": Pay Later — deliver now, added to the customer's Pay Later balance. */
+  opts: { source?: "WEB"; rail?: "wallet" | "bnpl" } = {},
 ): Promise<MiniAppBuyResult> {
   const quantity = Math.max(1, Math.min(100_000, Math.round(qty)));
   const redis = getRedis();
@@ -322,10 +323,13 @@ export async function miniAppBuyWithWallet(
     });
     if (!variant) return { ok: false, reason: "unavailable", message: "That product is no longer available." };
     const wallet = await getWallet(user.id);
+    const bnpl = opts.rail === "bnpl";
+    // Pay Later is priced in the customer's currency, the wallet in its own.
+    const payCur: Currency = bnpl ? user.currency : wallet.currency;
     // The order limits look at the amount; use the quote when there is one,
     // the server price decides the charge either way.
-    const approx = quote ? (quote.currency === wallet.currency ? quote.totalMinor : convertPriceMinor(quote.totalMinor, quote.currency, wallet.currency)) : 0;
-    const gate = await firstOrderAllowed(user.id, approx, wallet.currency).catch(() => ({ ok: true as const }));
+    const approx = quote ? (quote.currency === payCur ? quote.totalMinor : convertPriceMinor(quote.totalMinor, quote.currency, payCur)) : 0;
+    const gate = await firstOrderAllowed(user.id, approx, payCur).catch(() => ({ ok: true as const }));
     if (!gate.ok) {
       return gate.reason === "daily_limit"
         ? { ok: false, reason: "daily_limit", message: `Daily limit: up to ${gate.maxPerDay} orders per 24 hours. Please try again later.` }
@@ -335,14 +339,17 @@ export async function miniAppBuyWithWallet(
     const maxTotalMinor = quote ? Math.ceil(approx * 1.01) + 1 : undefined;
     let result: CheckoutResult;
     try {
-      result = await checkoutWithWallet(user.id, "DIRECT", { direct: [{ variantId, quantity }], ...(maxTotalMinor !== undefined ? { maxTotalMinor } : {}), ...(opts.source ? { source: opts.source } : {}) });
+      const common = { direct: [{ variantId, quantity }], ...(maxTotalMinor !== undefined ? { maxTotalMinor } : {}), ...(opts.source ? { source: opts.source } : {}) };
+      result = bnpl ? await checkoutWithBnpl(user.id, "DIRECT", common) : await checkoutWithWallet(user.id, "DIRECT", common);
     } catch (e) {
       const code = isCoreError(e) ? e.code : "";
       if (code === "VALIDATION_FAILED" && isCoreError(e) && e.message === "PRICE_CHANGED") {
         const m = e.meta as { totalMinor?: number; currency?: Currency } | undefined;
-        return { ok: false, reason: "price_changed", message: `The price just changed${m?.totalMinor ? ` to ${formatMinor(m.totalMinor, (m.currency ?? wallet.currency) as CurrencyCode)}` : ""} — please check and tap again.` };
+        return { ok: false, reason: "price_changed", message: `The price just changed${m?.totalMinor ? ` to ${formatMinor(m.totalMinor, (m.currency ?? payCur) as CurrencyCode)}` : ""} — please check and tap again.` };
       }
-      if (code === "INSUFFICIENT_BALANCE") return { ok: false, reason: "insufficient", message: "Wallet balance is too low — top up first.", currency: wallet.currency };
+      if (code === "INSUFFICIENT_BALANCE") return bnpl
+        ? { ok: false, reason: "insufficient", message: "Your Pay Later limit doesn't cover this order — pick another way to pay.", currency: payCur }
+        : { ok: false, reason: "insufficient", message: "Wallet balance is too low — top up first.", currency: wallet.currency };
       if (code === "OUT_OF_STOCK" || code === "CART_ITEM_UNAVAILABLE") return { ok: false, reason: "stock", message: "Not enough stock for that right now — please pick another option." };
       return { ok: false, reason: "error", message: "Could not complete the purchase. Nothing was charged." };
     }
@@ -397,6 +404,64 @@ async function dispatchDeliveriesToTelegram(telegramId: bigint, r: CheckoutResul
     awaitingStock: 0,
     headline: "✅ <b>Order Success</b>",
   });
+}
+
+/** 🕐 Pay Later for the website checkout: offered only when the owner gave this customer a limit. */
+export async function webBnplInfo(userId: string): Promise<{ availableMinor: number; currency: Currency } | null> {
+  const st = await getBnplStatus(userId).catch(() => null);
+  if (!st || st.limitMinor <= 0) return null;
+  return { availableMinor: st.availableMinor, currency: st.currency };
+}
+
+export type WebBinanceResult =
+  | { ok: true; orderId: string; orderNumber: string; amount: string; asset: string; uid: string; expiresAt: string | null; walletUsedMinor: number; currency: Currency }
+  | { ok: false; reason: "off" | "stock" | "unavailable" | "first_order_cap" | "daily_limit" | "wallet_covers" | "error"; message: string };
+
+/**
+ * 🟡 Binance Pay for one website product: a real order that waits for payment.
+ * The customer sends the EXACT USDT amount (unique among open orders) to the
+ * store's Binance Pay ID; the poller matches it and delivers automatically, or
+ * the customer pastes the Binance Order ID to confirm at once.
+ */
+export async function webBinanceCheckout(
+  user: { id: string; currency: Currency },
+  variantId: string,
+  qty: number,
+  useWallet: boolean,
+): Promise<WebBinanceResult> {
+  const { binanceOffered } = await import("./payment-rails.service.js");
+  if (!(await binanceOffered())) return { ok: false, reason: "off", message: "Binance Pay is not available right now — please pick another way to pay." };
+  const quantity = Math.max(1, Math.min(100_000, Math.round(qty)));
+  const variant = await prisma.productVariant.findFirst({
+    where: { id: variantId, isActive: true, deletedAt: null, product: { status: "ACTIVE", deletedAt: null } },
+    select: { id: true },
+  });
+  if (!variant) return { ok: false, reason: "unavailable", message: "That product is no longer available." };
+  const redis = getRedis();
+  const lockKey = `buylock:${user.id}`;
+  const locked = await redis.set(lockKey, "1", "EX", 30, "NX").catch(() => "OK");
+  if (locked !== "OK") return { ok: false, reason: "error", message: "Your previous purchase is still processing — one moment." };
+  try {
+    const gate = await firstOrderAllowed(user.id, 0, user.currency).catch(() => ({ ok: true as const }));
+    if (!gate.ok) {
+      return gate.reason === "daily_limit"
+        ? { ok: false, reason: "daily_limit", message: `Daily limit: up to ${gate.maxPerDay} orders per 24 hours. Please try again later.` }
+        : { ok: false, reason: "first_order_cap", message: `New accounts can order up to $${gate.maxUsd} for the first ${gate.hoursLeft} h — start with a smaller order.` };
+    }
+    const { createBinanceManualCheckout } = await import("./orders/manual-pay.service.js");
+    try {
+      const r = await createBinanceManualCheckout(user.id, { useWallet, currency: "USD", direct: [{ variantId, quantity }], source: "WEB" });
+      const o = await prisma.order.findUnique({ where: { id: r.orderId }, select: { expiresAt: true } });
+      return { ok: true, orderId: r.orderId, orderNumber: r.orderNumber, amount: r.binanceAmount, asset: r.binanceAsset, uid: r.binanceUid, expiresAt: o?.expiresAt?.toISOString() ?? null, walletUsedMinor: r.walletUsedMinor, currency: r.currency };
+    } catch (e) {
+      const code = isCoreError(e) ? e.code : "";
+      if (isCoreError(e) && e.message === "WALLET_COVERS_ORDER") return { ok: false, reason: "wallet_covers", message: "Your wallet already covers this order — pay with 👛 Wallet instead." };
+      if (code === "OUT_OF_STOCK" || code === "CART_ITEM_UNAVAILABLE") return { ok: false, reason: "stock", message: "Not enough stock for that right now — please pick another option." };
+      return { ok: false, reason: "error", message: "Could not start the Binance payment. Nothing was charged." };
+    }
+  } finally {
+    await redis.del(lockKey).catch(() => undefined);
+  }
 }
 
 export async function miniAppSetCurrency(userId: string, currency: Currency): Promise<void> {

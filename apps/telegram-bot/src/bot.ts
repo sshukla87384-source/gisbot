@@ -1,5 +1,6 @@
 import { isDev, loadConfig } from "@gis/config";
 import {
+  getPaymentRails,
   premiumEmojiTransformer,
   noteFreeTopupIntent,
   addToCart,
@@ -2444,6 +2445,7 @@ export function createBot(): Bot<Ctx> {
           // Priced in USD for this order only — the customer's currency and
           // wallet are left exactly as they were.
           const bz = await createBinanceManualCheckout(user.id, { useWallet: args[0] === "w", currency: "USD" });
+          const bzLink = (await getPaymentRails().catch(() => null))?.binancePayLink ?? null;
           ctx.session.binanceOrderId = bz.orderId;
           ctx.session.payRetries = 0;
           // Arm the paste right away: the next message they send is treated as the Order ID.
@@ -2474,11 +2476,17 @@ export function createBot(): Bot<Ctx> {
               "",
               "⚠️ Problem or error? Tap <b>I have paid — need help</b> and our team takes over.",
             ].join("\n"),
-            new InlineKeyboard()
-              .copyText(`📋 Copy amount — ${bz.binanceAmount} ${bz.binanceAsset}`, bz.binanceAmount)
-              .row()
-              .copyText(`📋 Copy Binance Pay ID — ${bz.binanceUid}`, String(bz.binanceUid))
-              .row()
+            (() => {
+              const k = new InlineKeyboard()
+                .copyText(`📋 Copy amount — ${bz.binanceAmount} ${bz.binanceAsset}`, bz.binanceAmount)
+                .row()
+                .copyText(`📋 Copy Binance Pay ID — ${bz.binanceUid}`, String(bz.binanceUid))
+                .row();
+              // The owner's Binance "Receive" link: opens the Binance app with
+              // the store already filled in as the recipient.
+              if (bzLink) k.url("⚡ Pay in Binance app", bzLink).row();
+              return k;
+            })()
               .text("⚠️ I have paid — need help", `ord:binancehelp:${bz.orderId}`)
               .row()
               // Menu opens in a NEW message: editing it in place wiped the

@@ -383,6 +383,7 @@ import {
   getMaintenance,
   setMaintenance,
   getUpiAutoPolicy,
+  cleanBinancePayLink,
   setUpiAutoApprove,
   readUpiTopupClaim,
   dropUpiTopupClaim,
@@ -1254,12 +1255,16 @@ async function railsView(ctx: Ctx): Promise<void> {
     `🪙 Binance Pay: ${cfg.BINANCE_PAY_UID ? (r.binanceEnabled ? "<b>ON</b> ✅" : "<b>OFF</b> ⛔") : "<i>not configured (BINANCE_PAY_UID)</i>"}`,
     `🇮🇳 UPI: ${cfg.UPI_ID ? (r.upiEnabled ? "<b>ON</b> ✅" : "<b>OFF</b> ⛔") : "<i>not configured (UPI_ID)</i>"}`,
     `🔝 UPI limit: ${r.upiMaxMinor ? `orders up to <b>₹${(r.upiMaxMinor / 100).toFixed(0)}</b> — bigger orders get crypto / Binance only` : "<b>no limit</b>"}`,
+    `🔗 Binance pay link: ${r.binancePayLink ? `<b>set</b> ✅ — customers get a "⚡ Pay in Binance app" button + QR` : "<i>not set</i> — customers send to your Pay ID by hand"}`,
     "",
     "Changes apply instantly in the bot. Crypto networks are managed under 🌐 Crypto terminal.",
   ];
   kb.text(`${r.binanceEnabled ? "⛔ Turn Binance Pay OFF" : "✅ Turn Binance Pay ON"}`, cb("adm", "railbin")).row();
   kb.text(`${r.upiEnabled ? "⛔ Turn UPI OFF" : "✅ Turn UPI ON"}`, cb("adm", "railupi")).row();
   kb.text("🔝 Set UPI order limit", cb("adm", "railmax")).text("♾ No UPI limit", cb("adm", "railmax0")).row();
+  kb.text(r.binancePayLink ? "🔗 Change Binance pay link" : "🔗 Set Binance pay link", cb("adm", "railblink"));
+  if (r.binancePayLink) kb.text("🗑 Remove link", cb("adm", "railblink0"));
+  kb.row();
   kb.text("◀️ Back", cb("adm", "m_pay"));
   await show(ctx, lines.join("\n"), kb, true);
 }
@@ -5948,6 +5953,14 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
       ctx.session.awaiting = "admin_upi_max";
       await askStep(ctx, "🔝 <b>UPI order limit</b>\nSend the maximum order value (₹) that may be paid by UPI, e.g. <code>1999</code>. Bigger orders will only see crypto / Binance.\nSend <code>0</code> for no limit.");
       return;
+    case "railblink":
+      ctx.session.awaiting = "admin_binance_link";
+      await askStep(ctx, "🔗 <b>Binance pay link</b>\nIn the Binance app: <b>Pay → Receive</b> → tap <b>Share</b> (QR code) and copy the link — it looks like <code>https://app.binance.com/qr/…</code> or <code>https://s.binance.com/…</code>.\n\nSend that link here. Customers then get a <b>⚡ Pay in Binance app</b> button and a QR that open Binance with you as the recipient — they only type the exact amount. Payments are still matched automatically by amount.");
+      return;
+    case "railblink0":
+      await setPaymentRails({ binancePayLink: null });
+      flash(ctx, "🗑 Binance pay link removed.");
+      return railsView(ctx);
     case "railmax0":
       await setPaymentRails({ upiMaxMinor: null });
       flash(ctx, "♾ UPI limit removed.");
@@ -6660,6 +6673,14 @@ export async function handleAdminText(ctx: Ctx, awaiting: NonNullable<Ctx["sessi
       await ctx.reply(`❌ ${escapeHtml(isCoreError(e) ? e.message : e instanceof Error ? e.message : String(e))}`, { parse_mode: "HTML" });
     }
     await terminalView(ctx);
+    return true;
+  }
+  if (awaiting === "admin_binance_link") {
+    const link = cleanBinancePayLink(text);
+    if (!link) { ctx.session.awaiting = "admin_binance_link"; await ctx.reply("That isn't a Binance link. Copy it from Binance → Pay → Receive → Share — it starts with <code>https://</code> and is on binance.com.", { parse_mode: "HTML" }); return true; }
+    await setPaymentRails({ binancePayLink: link });
+    await ctx.reply("✅ Binance pay link saved — the website and the bot now show a ⚡ Pay in Binance app button + QR.");
+    await railsView(ctx);
     return true;
   }
   if (awaiting === "admin_upi_max") {

@@ -280,7 +280,26 @@ export async function createUpiManualCheckout(userId: string, opts: { useWallet?
   return { ...created, currency: user.currency, upiId, payeeName: cfg.UPI_PAYEE_NAME ?? null };
 }
 
-export async function createBinanceManualCheckout(userId: string, opts: { useWallet?: boolean; currency?: Currency } = {}): Promise<BinanceCheckoutResult> {
+/**
+ * Each live Binance order owes a DIFFERENT USDT amount, so a payment can be
+ * matched to exactly one order (Binance Pay history carries no note/memo). If
+ * another unpaid order already waits for this amount, add a cent until it is
+ * unique — at most a few cents, and only when two orders collide.
+ */
+async function uniqueBinanceAmountTx(tx: TxM, usdt: string, excludeOrderId: string): Promise<string> {
+  const live = await tx.order.findMany({
+    where: { status: "PENDING_PAYMENT", binanceAmount: { not: null }, id: { not: excludeOrderId }, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date(Date.now() - 10 * 60_000) } }] },
+    select: { binanceAmount: true },
+    take: 500,
+  });
+  const taken = new Set(live.map((o) => Math.round(parseFloat(o.binanceAmount ?? "0") * 100)));
+  let cents = Math.round(parseFloat(usdt) * 100);
+  for (let i = 0; i < 50 && taken.has(cents); i++) cents += 1;
+  return (cents / 100).toFixed(2);
+}
+
+/** `direct`: buy exactly these lines (website), leaving the bot cart and its coupon alone. */
+export async function createBinanceManualCheckout(userId: string, opts: { useWallet?: boolean; currency?: Currency; direct?: Array<{ variantId: string; quantity: number }>; source?: "WEB" } = {}): Promise<BinanceCheckoutResult> {
   const cfg = loadConfig();
   const uid = cfg.BINANCE_PAY_UID;
   if (!uid) throw new CoreError("VALIDATION_FAILED", "Binance Pay is not configured");
@@ -297,9 +316,10 @@ export async function createBinanceManualCheckout(userId: string, opts: { useWal
 
   const created = await prisma.$transaction(async (tx) => {
     await cancelStalePendingTx(tx, userId);
-    const lines = await priceCart(tx, userId, cur);
+    const lines = await priceCart(tx, userId, cur, "DIRECT", opts.direct);
+    if (lines.length === 0) throw new CoreError("CART_ITEM_UNAVAILABLE");
     const subtotalMinor = lines.reduce((s, l) => s + l.unitPriceMinor * l.quantity, 0);
-    const coupon = await resolveCartCouponTx(tx, userId, cur, subtotalMinor, couponLines(lines));
+    const coupon = opts.direct ? null : await resolveCartCouponTx(tx, userId, cur, subtotalMinor, couponLines(lines));
     const discountMinor = coupon?.discountMinor ?? 0;
     const totalMinor = Math.max(0, subtotalMinor - discountMinor);
     const usdt = toUsdtAmount(totalMinor, cur);
@@ -317,6 +337,7 @@ export async function createBinanceManualCheckout(userId: string, opts: { useWal
         expiresAt,
         binanceAsset: "USDT",
         binanceAmount: usdt,
+        ...(opts.source ? { channel: opts.source } : {}),
       },
     });
     for (const line of lines) {
@@ -353,7 +374,7 @@ export async function createBinanceManualCheckout(userId: string, opts: { useWal
     const applied = opts.useWallet
       ? await applyWalletTx(tx, userId, order.id, orderNumber, totalMinor, { alignToUsdtCent: cur, orderCurrency: cur })
       : { walletUsed: 0, owed: totalMinor };
-    const owedUsdt = applied.walletUsed > 0 ? toUsdtAmount(applied.owed, cur) : usdt;
+    const owedUsdt = await uniqueBinanceAmountTx(tx, applied.walletUsed > 0 ? toUsdtAmount(applied.owed, cur) : usdt, order.id);
     // The 2dp USDT quote is what the customer actually sends and what the
     // verifier compares against, so record that exact value as the amount owed.
     const owedRecorded = usdtToMinor(owedUsdt, cur);

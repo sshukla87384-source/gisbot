@@ -15,16 +15,34 @@ export interface PaymentRails {
   upiEnabled: boolean;
   binanceEnabled: boolean;
   upiMaxMinor: number | null;
+  /**
+   * The owner's Binance Pay "Receive" link (Binance app → Pay → Receive → Share
+   * QR / Payment link). Shown as a "Pay in Binance app" button and QR: it
+   * opens Binance with the store as the recipient. null = not set.
+   */
+  binancePayLink: string | null;
+}
+
+/** Only real Binance links (https, binance.com hosts), no spaces, sane length. */
+export function cleanBinancePayLink(raw: string | null | undefined): string | null {
+  const t = String(raw ?? "").trim();
+  if (!t || t.length > 600 || /\s/.test(t)) return null;
+  try {
+    const u = new URL(t);
+    if (u.protocol !== "https:") return null;
+    if (!/(^|\.)binance\.(com|me)$/i.test(u.hostname) && !/^(s\.)?binance\.com$/i.test(u.hostname)) return null;
+    return u.toString();
+  } catch { return null; }
 }
 
 const KEY = "payments.rails";
-const DEFAULTS: PaymentRails = { upiEnabled: true, binanceEnabled: true, upiMaxMinor: null };
+const DEFAULTS: PaymentRails = { upiEnabled: true, binanceEnabled: true, upiMaxMinor: null, binancePayLink: null };
 
 let cache: { at: number; value: PaymentRails } | null = null;
 
 export async function getPaymentRails(): Promise<PaymentRails> {
   if (cache && Date.now() - cache.at < 15_000) return cache.value;
-  let value = DEFAULTS;
+  let value: PaymentRails = { ...DEFAULTS, binancePayLink: cleanBinancePayLink(process.env.BINANCE_PAY_LINK) };
   try {
     const row = await prisma.setting.findUnique({ where: { key: KEY } });
     const v = row?.value as Partial<PaymentRails> | null | undefined;
@@ -33,6 +51,7 @@ export async function getPaymentRails(): Promise<PaymentRails> {
         upiEnabled: v.upiEnabled !== false,
         binanceEnabled: v.binanceEnabled !== false,
         upiMaxMinor: typeof v.upiMaxMinor === "number" && v.upiMaxMinor > 0 ? Math.round(v.upiMaxMinor) : null,
+        binancePayLink: cleanBinancePayLink(v.binancePayLink ?? process.env.BINANCE_PAY_LINK),
       };
     }
   } catch { /* defaults */ }
@@ -44,9 +63,10 @@ export async function setPaymentRails(patch: Partial<PaymentRails>): Promise<Pay
   const cur = await getPaymentRails();
   const next: PaymentRails = { ...cur, ...patch };
   if (next.upiMaxMinor !== null && !(next.upiMaxMinor > 0)) next.upiMaxMinor = null;
+  next.binancePayLink = cleanBinancePayLink(next.binancePayLink);
   // A fresh literal: Prisma's Json input wants an index-signature object, which
   // an interface-typed value is not.
-  const value = { upiEnabled: next.upiEnabled, binanceEnabled: next.binanceEnabled, upiMaxMinor: next.upiMaxMinor };
+  const value = { upiEnabled: next.upiEnabled, binanceEnabled: next.binanceEnabled, upiMaxMinor: next.upiMaxMinor, binancePayLink: next.binancePayLink };
   await prisma.setting.upsert({ where: { key: KEY }, create: { key: KEY, value }, update: { value } });
   cache = { at: Date.now(), value: next };
   return next;

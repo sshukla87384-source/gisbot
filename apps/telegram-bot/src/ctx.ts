@@ -133,6 +133,7 @@ export interface SessionData {
     | "admin_np_key"
     | "admin_np_ipn"
     | "admin_upi_max"
+    | "admin_binance_link"
     | "admin_tm_seed"
     | "admin_tm_payout"
     | "admin_renew_days"

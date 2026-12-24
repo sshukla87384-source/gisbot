@@ -96,7 +96,7 @@ async function main(): Promise<void> {
         req.on("end", () => {
           void (async () => {
             const text = String((JSON.parse(body) as { text?: string }).text ?? "");
-            if (!/^upi:\/\/pay\?/.test(text) || text.length > 1024) { res.writeHead(400); res.end(); return; }
+            if (!(/^upi:\/\/pay\?/.test(text) || /^https:\/\/([a-z0-9-]+\.)?binance\.(com|me)\//i.test(text)) || text.length > 1024) { res.writeHead(400); res.end(); return; }
             const png = await QRCode.toBuffer(text, { width: 512, margin: 2, color: { dark: "#000000", light: "#FFFFFF" } });
             res.writeHead(200, { "content-type": "application/json" });
             res.end(JSON.stringify({ png: `data:image/png;base64,${png.toString("base64")}` }));
