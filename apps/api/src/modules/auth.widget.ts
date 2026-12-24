@@ -11,7 +11,7 @@
  * scripts; the script below has no backslashes (it sits in a TS template).
  * Styling uses the design tokens from ui.kit (SITE_CSS must be on the page).
  */
-import { FONT_LINKS, GOOGLE_G, SITE_CSS, icon } from "./ui.kit.js";
+import { FONT_LINKS, FOOTER_NOTICE, GOOGLE_G, SITE_CSS, icon } from "./ui.kit.js";
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -154,7 +154,7 @@ ${AUTH_CSS}
 ${authWidget(mode, opts)}
 <div class="perks"><span>${icon("check")}No password to remember</span><span>${icon("check")}One account for website and Telegram</span><span>${icon("check")}Secure one-time codes</span></div>
 </main>
-<footer class="ft"><div class="wrap foot"><span>© ${new Date().getFullYear()} ${s}. All rights reserved.</span><nav><a href="/">Home</a><a href="/re-sellers">Business store</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></footer>
+<footer class="ft"><div class="wrap"><p class="fnote">${icon("shield")}<span>${FOOTER_NOTICE}</span></p><div class="foot"><span>© ${new Date().getFullYear()} ${s}. All rights reserved.</span><nav><a href="/">Home</a><a href="/re-sellers">Business store</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></nav></div></div></footer>
 ${AUTH_SCRIPT}
 </body></html>`;
 }

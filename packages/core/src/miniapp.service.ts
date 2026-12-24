@@ -469,6 +469,157 @@ export async function webBinanceCheckout(
   }
 }
 
+export type WebUpiResult =
+  | { ok: true; orderId: string; orderNumber: string; totalMinor: number; rupees: string; upiId: string; payee: string | null; expiresAt: string | null; walletUsedMinor: number; auto: boolean }
+  | { ok: false; reason: "off" | "over_limit" | "stock" | "unavailable" | "first_order_cap" | "daily_limit" | "wallet_covers" | "error"; message: string };
+
+/**
+ * The customer's website UPI order for exactly this basket, if it is still
+ * open with time left to pay. Closing the payment card and tapping Buy again
+ * must show the SAME order and amount: its QR may already be open in a UPI
+ * app, and cancelling it there would leave a payment with nothing to settle.
+ */
+async function openWebUpiOrder(
+  userId: string,
+  lines: Array<{ variantId: string; quantity: number }>,
+  useWallet: boolean,
+): Promise<Extract<WebUpiResult, { ok: true }> | null> {
+  const cfg = loadConfig();
+  if (!cfg.UPI_ID) return null;
+  const o = await prisma.order.findFirst({
+    where: {
+      userId, channel: "WEB", binanceAsset: "UPI", currency: "INR", status: "PENDING_PAYMENT", binanceTxnId: null,
+      // Enough of its window left to actually pay it (and not one held a day for review).
+      expiresAt: { gt: new Date(Date.now() + 4 * 60_000), lt: new Date(Date.now() + 60 * 60_000) },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, orderNumber: true, totalMinor: true, walletUsedMinor: true, expiresAt: true, items: { select: { variantId: true, quantity: true } } },
+  });
+  if (!o || (o.walletUsedMinor > 0) !== useWallet) return null;
+  const want = new Map<string, number>();
+  for (const l of lines) want.set(l.variantId, (want.get(l.variantId) ?? 0) + l.quantity);
+  const have = new Map<string, number>();
+  for (const i of o.items) have.set(i.variantId, (have.get(i.variantId) ?? 0) + i.quantity);
+  if (want.size !== have.size) return null;
+  for (const [variantId, quantity] of want) if (have.get(variantId) !== quantity) return null;
+  const { upiDirectAvailable, upiDirectWithinLimit } = await import("./upi-direct.service.js");
+  const auto = (await upiDirectAvailable()) && (await upiDirectWithinLimit(o.totalMinor));
+  return {
+    ok: true, orderId: o.id, orderNumber: o.orderNumber, totalMinor: o.totalMinor, rupees: (o.totalMinor / 100).toFixed(2),
+    upiId: cfg.UPI_ID, payee: cfg.UPI_PAYEE_NAME ?? null, expiresAt: o.expiresAt?.toISOString() ?? null, walletUsedMinor: o.walletUsedMinor, auto,
+  };
+}
+
+/**
+ * 🇮🇳 UPI for website products: a real order that waits for its payment — not a
+ * wallet top-up. With the merchant feed connected the order owes a unique
+ * amount (₹61 → ₹61.14) and is confirmed the moment exactly that amount
+ * arrives; without it the customer confirms with the UTR and the team approves.
+ */
+export async function webUpiCheckout(
+  user: { id: string; currency: Currency },
+  lines: Array<{ variantId: string; quantity: number }>,
+  useWallet: boolean,
+): Promise<WebUpiResult> {
+  const { upiOffered } = await import("./payment-rails.service.js");
+  if (!(await upiOffered()).ok) return { ok: false, reason: "off", message: "UPI is not available right now — please pick another way to pay." };
+  const direct = normalizeLines(lines, 1);
+  if (!(await linesAvailable(direct))) return { ok: false, reason: "unavailable", message: "That product is no longer available." };
+  const redis = getRedis();
+  const lockKey = `buylock:${user.id}`;
+  const locked = await redis.set(lockKey, "1", "EX", 30, "NX").catch(() => "OK");
+  if (locked !== "OK") return { ok: false, reason: "error", message: "Your previous purchase is still processing — one moment." };
+  try {
+    // Same basket, order still open → show it again instead of opening (and cancelling) another.
+    const open = await openWebUpiOrder(user.id, direct, useWallet).catch(() => null);
+    if (open) return open;
+    const gate = await firstOrderAllowed(user.id, 0, user.currency).catch(() => ({ ok: true as const }));
+    if (!gate.ok) {
+      return gate.reason === "daily_limit"
+        ? { ok: false, reason: "daily_limit", message: `Daily limit: up to ${gate.maxPerDay} orders per 24 hours. Please try again later.` }
+        : { ok: false, reason: "first_order_cap", message: `New accounts can order up to $${gate.maxUsd} for the first ${gate.hoursLeft} h — start with a smaller order.` };
+    }
+    const { createUpiManualCheckout } = await import("./orders/manual-pay.service.js");
+    const { upiDirectAvailable, upiDirectWithinLimit } = await import("./upi-direct.service.js");
+    const { getPaymentRails } = await import("./payment-rails.service.js");
+    const [directOn, rails] = await Promise.all([upiDirectAvailable(), getPaymentRails()]);
+    try {
+      // Priced in rupees: that is what the customer pays and what the merchant feed reports.
+      // The owner's UPI limit is checked inside, before anything is kept: an order over it is never created.
+      const r = await createUpiManualCheckout(user.id, { useWallet, currency: "INR", direct, source: "WEB", uniqueAmount: directOn, maxOwedMinor: rails.upiMaxMinor });
+      // "Confirmed by itself" is only promised when the order really got a unique
+      // amount and is within the owner's auto-approve limit; otherwise the page asks for the UTR.
+      const auto = r.uniqueTailMinor > 0 && (await upiDirectWithinLimit(r.totalMinor).catch(() => false));
+      const o = await prisma.order.findUnique({ where: { id: r.orderId }, select: { expiresAt: true } });
+      return {
+        ok: true, orderId: r.orderId, orderNumber: r.orderNumber, totalMinor: r.totalMinor, rupees: (r.totalMinor / 100).toFixed(2),
+        upiId: r.upiId, payee: r.payeeName, expiresAt: o?.expiresAt?.toISOString() ?? null, walletUsedMinor: r.walletUsedMinor, auto,
+      };
+    } catch (e) {
+      const code = isCoreError(e) ? e.code : "";
+      if (isCoreError(e) && e.message === "WALLET_COVERS_ORDER") return { ok: false, reason: "wallet_covers", message: "Your wallet already covers this order — pay with Wallet instead." };
+      if (isCoreError(e) && e.message === "UPI_OVER_LIMIT") {
+        return {
+          ok: false, reason: "over_limit",
+          message: rails.upiMaxMinor ? `UPI is available up to ₹${(rails.upiMaxMinor / 100).toFixed(0)} per order — please pick another way to pay.` : "UPI is not available for this order — please pick another way to pay.",
+        };
+      }
+      if (code === "OUT_OF_STOCK" || code === "CART_ITEM_UNAVAILABLE" || code === "VARIANT_NOT_FOUND") return { ok: false, reason: "stock", message: "Not enough stock for that right now — please pick another option." };
+      return { ok: false, reason: "error", message: "Could not start the UPI payment. Nothing was charged." };
+    }
+  } finally {
+    await redis.del(lockKey).catch(() => undefined);
+  }
+}
+
+export type WebCryptoResult =
+  | { ok: true; orderId: string; orderNumber: string; address: string; amount: string; asset: string; chain: string; memo: string | null; expiresAt: string; confirmations: number | null; walletUsedMinor: number; owedMinor: number; currency: Currency }
+  | { ok: false; reason: "stock" | "unavailable" | "first_order_cap" | "daily_limit" | "wallet_covers" | "error"; message: string };
+
+/**
+ * 🌐 Crypto for website products: a real order with its own deposit address —
+ * the customer pays for the product itself instead of topping up first. It is
+ * confirmed and delivered by the same watcher that settles bot crypto orders.
+ */
+export async function webCryptoCheckout(
+  user: { id: string; currency: Currency },
+  lines: Array<{ variantId: string; quantity: number }>,
+  network: string,
+  useWallet: boolean,
+): Promise<WebCryptoResult> {
+  const direct = normalizeLines(lines, 1);
+  if (!(await linesAvailable(direct))) return { ok: false, reason: "unavailable", message: "That product is no longer available." };
+  const redis = getRedis();
+  const lockKey = `buylock:${user.id}`;
+  const locked = await redis.set(lockKey, "1", "EX", 30, "NX").catch(() => "OK");
+  if (locked !== "OK") return { ok: false, reason: "error", message: "Your previous purchase is still processing — one moment." };
+  try {
+    const gate = await firstOrderAllowed(user.id, 0, user.currency).catch(() => ({ ok: true as const }));
+    if (!gate.ok) {
+      return gate.reason === "daily_limit"
+        ? { ok: false, reason: "daily_limit", message: `Daily limit: up to ${gate.maxPerDay} orders per 24 hours. Please try again later.` }
+        : { ok: false, reason: "first_order_cap", message: `New accounts can order up to $${gate.maxUsd} for the first ${gate.hoursLeft} h — start with a smaller order.` };
+    }
+    const { createCryptoCheckout } = await import("./orders/crypto-checkout.service.js");
+    try {
+      const r = await createCryptoCheckout(user.id, { network, useWallet, direct, source: "WEB" });
+      return {
+        ok: true, orderId: r.refId, orderNumber: r.orderNumber, address: r.payAddress, amount: r.payAmount, asset: r.networkInfo.asset, chain: r.networkInfo.chain,
+        memo: r.payinExtraId, expiresAt: r.expiresAt, confirmations: r.confirmations ?? null, walletUsedMinor: r.walletUsedMinor, owedMinor: r.owedMinor, currency: r.currency,
+      };
+    } catch (e) {
+      const code = isCoreError(e) ? e.code : "";
+      if (isCoreError(e) && e.message === "WALLET_COVERS_ORDER") return { ok: false, reason: "wallet_covers", message: "Your wallet already covers this order — pay with Wallet instead." };
+      if (code === "OUT_OF_STOCK" || code === "CART_ITEM_UNAVAILABLE" || code === "VARIANT_NOT_FOUND") return { ok: false, reason: "stock", message: "Not enough stock for that right now — please pick another option." };
+      // The checkout already words network problems for customers ("below the minimum…", "not available right now…").
+      if (isCoreError(e) && code === "VALIDATION_FAILED" && e.message) return { ok: false, reason: "error", message: e.message };
+      return { ok: false, reason: "error", message: "Could not start the crypto payment. Nothing was charged." };
+    }
+  } finally {
+    await redis.del(lockKey).catch(() => undefined);
+  }
+}
+
 export async function miniAppSetCurrency(userId: string, currency: Currency): Promise<void> {
   await setUserCurrency(userId, currency);
 }

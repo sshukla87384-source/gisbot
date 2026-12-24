@@ -200,13 +200,20 @@ export async function shouldAutoDeliverUpi(orderId: string, utr?: string): Promi
     if (order.currency !== credit.currency) return { auto: false, reason: "CURRENCY_MISMATCH" };
     if (credit.amountMinor !== order.totalMinor) return { auto: false, reason: "AMOUNT_MISMATCH" };
     if (credit.creditedAt.getTime() < order.createdAt.getTime() - 2 * 60_000) return { auto: false, reason: "CREDIT_TOO_OLD" };
+    // Already bound to THIS order by an earlier run whose delivery did not
+    // finish: the same answer again, so it can be retried instead of stranded.
+    if (credit.orderId === orderId) return { auto: true };
     // Bind the credit to this order. updateMany with orderId still null IS the
     // claim, so two orders cannot both consume one payment.
     const bound = await prisma.upiCredit.updateMany({
       where: { utr, orderId: null },
       data: { orderId, matchedAt: new Date() },
     });
-    if (bound.count === 0) return { auto: false, reason: "CREDIT_USED" };
+    if (bound.count === 0) {
+      // Bound in this very moment — by another run for this same order (fine) or for something else (not).
+      const now = await prisma.upiCredit.findUnique({ where: { utr }, select: { orderId: true } });
+      if (now?.orderId !== orderId) return { auto: false, reason: "CREDIT_USED" };
+    }
     // Payment proven. The caps below are belt-and-braces and no longer the only
     // thing standing between a stranger and free stock, so they do not apply.
     return { auto: true };
@@ -293,14 +300,22 @@ export async function autoVerifyUpiTopup(claim: UpiTopupClaim): Promise<{ ok: tr
     credit = await prisma.upiCredit.findUnique({ where: { utr: claim.utr } });
   }
   if (!credit) return { ok: false, reason: "UNVERIFIED" };
-  if (credit.orderId) return { ok: false, reason: "CREDIT_USED" };
+  // Bound to this same customer's top-up already — an earlier attempt proved
+  // it and then failed to write the ledger. Proving it again is what lets that
+  // attempt be retried; the ledger's @unique UTR key still allows one credit.
+  const mine = `topup:${claim.userId}`;
+  if (credit.orderId && credit.orderId !== mine) return { ok: false, reason: "CREDIT_USED" };
   if (credit.currency !== "INR") return { ok: false, reason: "CURRENCY_MISMATCH" };
   if (credit.amountMinor !== claim.inrMinor) return { ok: false, reason: "AMOUNT_MISMATCH" };
   if (claim.at && credit.creditedAt.getTime() < claim.at - 2 * 60_000) return { ok: false, reason: "CREDIT_TOO_OLD" };
+  if (credit.orderId === mine) return { ok: true };
   const bound = await prisma.upiCredit.updateMany({
     where: { utr: claim.utr, orderId: null },
-    data: { orderId: `topup:${claim.userId}`, matchedAt: new Date() },
+    data: { orderId: mine, matchedAt: new Date() },
   });
-  if (bound.count === 0) return { ok: false, reason: "CREDIT_USED" };
+  if (bound.count === 0) {
+    const now = await prisma.upiCredit.findUnique({ where: { utr: claim.utr }, select: { orderId: true } });
+    if (now?.orderId !== mine) return { ok: false, reason: "CREDIT_USED" };
+  }
   return { ok: true };
 }

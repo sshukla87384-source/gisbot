@@ -7,7 +7,7 @@
  * backslashes, and no "${" except the deliberate interpolations (the store
  * name and the icons from ui.kit).
  */
-import { icon, iconsJson, iconSvgAttrs } from "./ui.kit.js";
+import { FOOTER_NOTICE, icon, iconsJson, iconSvgAttrs } from "./ui.kit.js";
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const jsString = (s: string): string => JSON.stringify(s).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
@@ -293,7 +293,14 @@ footer.ft{margin-top:72px;padding:48px 0 24px;background:var(--forest);color:#B7
 .pays{display:flex;flex-wrap:wrap;gap:6px;margin-top:18px}
 .pays span{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border-radius:9px;background:rgba(255,255,255,.08);font-size:12px;font-weight:600;color:#D5E4D9}
 .pays .i{width:14px;height:14px;color:var(--lime)}
-.legal{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;margin-top:38px;padding-top:20px;border-top:1px solid rgba(255,255,255,.12);font-size:13px;color:#9DB8A8}
+.fnote{display:flex;gap:12px;align-items:flex-start;margin:34px 0 0;padding:16px 18px;border-radius:16px;background:rgba(255,255,255,.06);font-size:13.5px;line-height:1.6;color:#C3D6CA}
+.fnote .i{width:18px;height:18px;margin-top:2px;color:var(--lime)}
+.legal{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;margin-top:22px;padding-top:20px;border-top:1px solid rgba(255,255,255,.12);font-size:13px;color:#9DB8A8}
+.mono{font:700 26px/1 var(--display);font-style:normal;letter-spacing:-.03em}
+.thumb .mono{font-size:44px}
+.pimg .mono{font-size:92px}
+.tic .mono{font-size:20px}
+.ci .im .mono{font-size:26px}
 
 /* ───────── Modal + sheet ───────── */
 .modal-bg,.drawer-bg{position:fixed;inset:0;z-index:40;background:rgba(16,35,26,.48);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .2s}
@@ -687,7 +694,11 @@ input[type=checkbox]{accent-color:var(--forest);width:17px;height:17px}
   footer.ft{margin-top:44px;padding:36px 0 calc(116px + env(safe-area-inset-bottom))}
   .foot{grid-template-columns:1fr 1fr;gap:24px 16px}
   .foot>div:first-child{grid-column:1/-1}
-  .legal{margin-top:26px}
+  .fnote{margin-top:26px;padding:14px 15px;font-size:13px}
+  .legal{margin-top:18px}
+  .mono{font-size:23px}
+  .thumb .mono{font-size:38px}
+  .pimg .mono{font-size:64px}
   .modal,.modal.wide{left:0;right:0;top:auto;bottom:0;width:100%;max-height:92vh;max-height:92dvh;border-radius:26px 26px 0 0;transform:translateY(32px)}
   .modal.open{transform:none}
   .mh{padding:22px 12px 12px 18px}
@@ -811,7 +822,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
       <div class="faq">
         <details><summary>How fast is delivery?</summary><p>Products marked Instant are delivered the moment you pay. Items prepared by our team usually arrive within a few hours — you get an email when they are ready.</p></details>
         <details><summary>Do I need Telegram?</summary><p>No. Log in with Google or with a code sent to your email. If you also use our Telegram bot, link it from Account and both share one wallet and order list.</p></details>
-        <details><summary>How do I pay?</summary><p>Tap Buy, check your order, then pick how to pay: your wallet, UPI, Binance Pay, crypto (USDT on several networks and more) or Pay Later when it is enabled for you. UPI and crypto payments go to your wallet and the order is placed automatically once they confirm.</p></details>
+        <details><summary>How do I pay?</summary><p>Tap Buy, check your order, then pick how to pay: your wallet, UPI, Binance Pay, crypto (USDT on several networks and more) or Pay Later when it is enabled for you. UPI, Binance Pay and crypto pay for the order itself: you get a QR or an address for that order, and it is delivered automatically once your payment arrives. With UPI the amount may carry a few extra paise (₹61.14 for a ₹61 order) so your payment is recognised without typing anything.</p></details>
         <details><summary>What if something doesn't work?</summary><p>Inside the warranty period we replace it. Open the order in Orders and contact support with the order number.</p></details>
         <details><summary>Where do I find what I bought?</summary><p>Everything is saved in Orders, with copy buttons. It is also emailed to you.</p></details>
       </div>
@@ -829,6 +840,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     <div><h4>Help</h4><a data-go="support">Support</a><a id="ftTg" target="_blank" rel="noopener" style="display:none">Telegram bot</a><a href="/contact">Contact us</a><a href="/api/v1/developer">Developer API</a></div>
     <div><h4>Company</h4><a href="/about">About us</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/refund-policy">Refund policy</a></div>
   </div>
+  <p class="fnote">${icon("shield")}<span>${FOOTER_NOTICE}</span></p>
   <div class="legal"><span>© ${esc(store)}. All rights reserved.</span><span>Digital goods are delivered instantly after payment.</span></div>
 </div></footer>
 
@@ -853,6 +865,10 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   var API = "/api/v1/shop/";
   var $ = function(id){ return document.getElementById(id); };
   var esc = function(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); };
+  // Names are written for the Telegram bot, where emoji are part of the style; the website shows them plain.
+  var EMO = null;
+  try { var BS = String.fromCharCode(92); EMO = new RegExp("[" + BS + "p{Extended_Pictographic}" + BS + "uFE0F" + BS + "u200D" + BS + "u20E3]", "gu"); } catch (e) {}
+  function clean(v){ var t = String(v == null ? "" : v); var c = (EMO ? t.replace(EMO, "") : t).replace(/ +/g, " ").trim(); return c || t; }
   var IC = ${iconsJson()};
   function I(n, c){ return '<svg class="i' + (c ? " " + c : "") + '" ${iconSvgAttrs}>' + (IC[n] || "") + '</svg>'; }
   var cfg = { bot: null, networks: [] }, me = null, cat = null, catFilter = "all", query = "";
@@ -1102,11 +1118,12 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   // ── catalogue ──
   function loadCatalog(){
     $("grid").innerHTML = '<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';
-    api("catalog?currency=" + currency).then(function(c){ cat = c; renderChips(); renderGrid(); heroCards(); promoBox(); openFromUrl(); }).catch(function(e){ $("grid").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    api("catalog?currency=" + currency).then(function(c){ c.categories.forEach(function(x){ x.name = clean(x.name); }); c.products.forEach(function(x){ x.name = clean(x.name); (x.variants || []).forEach(function(v){ v.name = clean(v.name); }); });
+      cat = c; renderChips(); renderGrid(); heroCards(); promoBox(); openFromUrl(); }).catch(function(e){ $("grid").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
   function renderChips(){
     var h = '<a class="cat' + (catFilter === "all" ? " on" : "") + '" data-c="all"><span class="h4">' + I("grid") + '</span><b>All</b></a>';
-    cat.categories.forEach(function(c){ h += '<a class="cat' + (catFilter === c.id ? " on" : "") + '" data-c="' + esc(c.id) + '"><span class="h' + hue(c.id) + '">' + I(catIcon(c.name)) + '</span><b>' + esc(c.name) + '</b></a>'; });
+    cat.categories.forEach(function(c){ h += '<a class="cat' + (catFilter === c.id ? " on" : "") + '" data-c="' + esc(c.id) + '"><span class="h' + hue(c.id) + '">' + glyph(c.name) + '</span><b>' + esc(c.name) + '</b></a>'; });
     $("chips").innerHTML = h;
     Array.prototype.forEach.call($("chips").children, function(el){ el.onclick = function(){
       catFilter = el.getAttribute("data-c");
@@ -1134,18 +1151,22 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   /** An icon for a category or product, picked from the words in its name. */
   var ICON_WORDS = [
     ["play", "netflix prime hotstar disney hulu hbo stream streaming ott video movie movies tv iptv youtube crunchyroll zee5 sonyliv jiocinema anime"],
-    ["sparkle", "ai gpt chatgpt claude gemini copilot midjourney perplexity grok openai"],
-    ["music", "music spotify audio song songs podcast gaana wynk tidal deezer"],
+    ["bolt", "bolt"],
+    ["sparkle", "ai gpt chatgpt chatprd claude gemini copilot midjourney perplexity grok openai manus wispr muse gamma n8n router openrouter agent"],
+    ["music", "music spotify audio song songs podcast fm gaana wynk tidal deezer elevenmusic"],
     ["shield", "vpn nordvpn expressvpn surfshark proxy security antivirus privacy"],
-    ["pen", "design canva adobe photoshop figma creative editing editor capcut grammarly quillbot writing"],
+    ["pen", "design canva adobe photoshop figma framer coreldraw coreldrwa mobbin pattern creative editing editor capcut grammarly quillbot writing"],
+    ["code", "code coding github replit sentry warp api mcp developer lovable"],
     ["game", "game games gaming steam xbox playstation psn pubg bgmi freefire valorant roblox minecraft"],
     ["cap", "course courses learn learning education study udemy coursera duolingo skillshare"],
-    ["users", "social instagram facebook tiktok followers telegram twitter linkedin smm likes views"],
+    ["users", "social instagram facebook tiktok followers telegram twitter linkedin zoom smm likes views"],
+    ["card", "card cards"],
     ["gift", "gift giftcard voucher coupon"],
-    ["mail", "mail email gmail outlook"],
-    ["globe", "cloud storage drive hosting host server domain web website"],
+    ["mail", "mail email gmail outlook hotmail"],
+    ["key", "software windows office microsoft key keys license licence activation app apps tools tool"],
+    ["book", "notion pdf ebook ebooks book books notes"],
+    ["globe", "cloud storage drive hosting hostinger railway host server domain web website"],
     ["coins", "crypto trading finance tradingview"],
-    ["key", "software windows office key keys license licence microsoft activation app apps tools tool"],
     ["user", "account accounts"],
     ["star", "premium subscription subscriptions"]
   ];
@@ -1154,10 +1175,18 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     for (var i = 0; i < ICON_WORDS.length; i++) { var list = ICON_WORDS[i][1].split(" "); for (var j = 0; j < words.length; j++) if (words[j] && list.indexOf(words[j]) >= 0) return ICON_WORDS[i][0]; }
     return "tag";
   }
-  function prodIcon(name, catId){ var ic = catIcon(name); if (ic === "tag") ic = catIcon(catName(catId)); return ic === "tag" ? "bag" : ic; }
+  /** The picture for a category or product that has none: an icon when its name says what it is, else its initial. */
+  function glyph(name, catId){
+    var ic = catIcon(name);
+    if (ic === "tag" && catId != null) ic = catIcon(catName(catId));
+    if (ic !== "tag") return I(ic);
+    var str = String(name || "").trim(), latin = str.replace(/[^A-Za-z0-9]/g, "");
+    var ch = latin ? latin.charAt(0).toUpperCase() : (str ? Array.from(str)[0] : "");
+    return ch ? '<em class="mono">' + esc(ch) + '</em>' : I("bag");
+  }
   function catName(id){ if (!cat || !id) return ""; var c = cat.categories.filter(function(x){ return x.id === id; })[0]; return c ? c.name : ""; }
   /** A product's picture: its image, else an icon on its category colour. */
-  function pvis(p){ return p.imageUrl ? '<img loading="lazy" src="' + esc(p.imageUrl) + '" alt="">' : '<span class="em">' + I(prodIcon(p.name, p.categoryId)) + '</span>'; }
+  function pvis(p){ return p.imageUrl ? '<img loading="lazy" src="' + esc(p.imageUrl) + '" alt="">' : '<span class="em">' + glyph(p.name, p.categoryId) + '</span>'; }
   function cardHtml(p){
     var stk = !p.inStock ? '<span class="stk none">Sold out</span>' : (p.stock == null ? '<span class="stk">In stock</span>' : (p.stock <= 5 ? '<span class="stk low">Only ' + p.stock + ' left</span>' : '<span class="stk">' + p.stock + ' in stock</span>'));
     var off = p.inStock && p.wasPriceMinor && p.fromPriceMinor && p.wasPriceMinor > p.fromPriceMinor ? Math.round((1 - p.fromPriceMinor / p.wasPriceMinor) * 100) : 0;
@@ -1234,7 +1263,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     var picks = cat.products.filter(function(p){ return p.inStock && p.fromPriceMinor != null; }).sort(function(a, b){ return (b.onSale ? 1 : 0) - (a.onSale ? 1 : 0) || ((b.rating || 0) - (a.rating || 0)) || ((b.ratingCount || 0) - (a.ratingCount || 0)); }).slice(0, 4);
     if (!picks.length) { el.innerHTML = '<div class="tempty">New products are on the way.</div>'; return; }
     el.innerHTML = picks.map(function(p){
-      return '<div class="trow" data-tp="' + esc(p.id) + '"><div class="tic h' + hue(p.categoryId || p.name) + '">' + (p.imageUrl ? '<img loading="lazy" src="' + esc(p.imageUrl) + '" alt="">' : I(prodIcon(p.name, p.categoryId))) + '</div>'
+      return '<div class="trow" data-tp="' + esc(p.id) + '"><div class="tic h' + hue(p.categoryId || p.name) + '">' + (p.imageUrl ? '<img loading="lazy" src="' + esc(p.imageUrl) + '" alt="">' : glyph(p.name, p.categoryId)) + '</div>'
         + '<div class="tn"><b>' + esc(p.name) + '</b><small>' + esc(catName(p.categoryId) || "Digital product") + (p.rating ? ' · ' + I("star", "fill") + p.rating : "") + '</small></div>'
         + '<div class="tp">' + money(p.fromPriceMinor, cat.currency) + (p.wasPriceMinor && p.wasPriceMinor > p.fromPriceMinor ? '<s>' + money(p.wasPriceMinor, cat.currency) + '</s>' : "") + '</div></div>';
     }).join("");
@@ -1258,7 +1287,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   var cur = null;
   function openProduct(id){
     openModal("", '<div class="sk" style="height:360px"></div>'); $("modal").classList.add("wide"); $("modal").scrollTop = 0;
-    api("product/" + encodeURIComponent(id) + "?currency=" + currency).then(function(p){ cur = { p: p, v: null, qty: 1 }; var first = p.variants.filter(function(v){ return v.inStock && v.priceMinor != null; })[0]; cur.v = first || p.variants[0] || null; renderProduct(); }).catch(function(e){ $("mbody").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    api("product/" + encodeURIComponent(id) + "?currency=" + currency).then(function(p){ p.name = clean(p.name); (p.variants || []).forEach(function(x){ x.name = clean(x.name); }); cur = { p: p, v: null, qty: 1 }; var first = p.variants.filter(function(v){ return v.inStock && v.priceMinor != null; })[0]; cur.v = first || p.variants[0] || null; renderProduct(); }).catch(function(e){ $("mbody").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
   function unitPrice(){
     var p = cur.p, v = cur.v; if (!v || v.priceMinor == null) return null;
@@ -1276,7 +1305,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     var buyable = !!(v && v.inStock && v.priceMinor != null);
     var cn = catName(p.categoryId);
     var h = '<div class="pwrap">'
-      + '<div class="pmedia"><div class="pimg' + (imgs.length ? "" : " noimg") + ' h' + hue(p.categoryId || p.name) + '">' + (imgs.length ? '<img id="pmain" src="' + esc(imgs[gi]) + '" alt="">' : '<span class="em">' + I(prodIcon(p.name, p.categoryId)) + '</span>') + '</div>'
+      + '<div class="pmedia"><div class="pimg' + (imgs.length ? "" : " noimg") + ' h' + hue(p.categoryId || p.name) + '">' + (imgs.length ? '<img id="pmain" src="' + esc(imgs[gi]) + '" alt="">' : '<span class="em">' + glyph(p.name, p.categoryId) + '</span>') + '</div>'
       + (imgs.length > 1 ? '<div class="gal">' + imgs.map(function(u, i){ return '<img data-gi="' + i + '" class="' + (i === gi ? "on" : "") + '" loading="lazy" src="' + esc(u) + '" alt="">'; }).join("") + '</div>' : "") + '</div>'
       + '<div class="pinfo">' + (cn ? '<div class="pcat">' + esc(cn) + '</div>' : "")
       + '<h2 class="pname">' + esc(p.name) + '</h2>'
@@ -1322,6 +1351,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   // ── cart (kept in this browser; prices re-checked before checkout) ──
   var cart = [];
   try { cart = JSON.parse(localStorage.getItem("cart_v1") || "[]") || []; if (!Array.isArray(cart)) cart = []; } catch (e) { cart = []; }
+  cart.forEach(function(l){ l.name = clean(l.name); if (l.vname) l.vname = clean(l.vname); });
   function saveCart(){ try { localStorage.setItem("cart_v1", JSON.stringify(cart)); } catch (e) {} cartBadge(); }
   function cartCount(){ return cart.reduce(function(n, l){ return n + l.qty; }, 0); }
   function cartBadge(){ var n = cartCount(); ["cartN", "cartN2"].forEach(function(id){ var el = $(id); if (!el) return; el.textContent = n > 99 ? "99+" : String(n); el.classList.toggle("on", n > 0); }); }
@@ -1344,7 +1374,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
       return;
     }
     $("cbody").innerHTML = cart.map(function(l, i){
-      return '<div class="ci"><div class="im h' + hue(l.cat) + '">' + (l.img ? '<img src="' + esc(l.img) + '" alt="">' : I(prodIcon(l.name, l.cat))) + '</div>'
+      return '<div class="ci"><div class="im h' + hue(l.cat) + '">' + (l.img ? '<img src="' + esc(l.img) + '" alt="">' : glyph(l.name, l.cat)) + '</div>'
         + '<div><b>' + esc(l.name) + '</b>' + (l.vname ? '<small>' + esc(l.vname) + '</small>' : "") + '<small>' + money(l.unit, l.cur) + ' each</small>'
         + '<div class="ctl"><div class="st"><button data-cq="' + i + '" data-d="-1" aria-label="Less">' + I("minus") + '</button><span>' + l.qty + '</span><button data-cq="' + i + '" data-d="1" aria-label="More">' + I("plus") + '</button></div><button class="rm" data-crm="' + i + '">' + I("trash") + 'Remove</button></div></div>'
         + '<div class="pr">' + money(l.unit * l.qty, l.cur) + '</div></div>';
@@ -1380,7 +1410,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
         var stock = v.stock == null ? null : v.stock;
         if (stock != null && l.qty > stock) { l.qty = stock; changed = true; }
         if (unit !== l.unit || p.currency !== l.cur) { changed = true; }
-        l.unit = unit; l.cur = p.currency; l.stock = stock; l.name = p.name; l.img = (p.images && p.images[0]) || p.imageUrl || null; l.emoji = p.iconEmoji || l.emoji;
+        l.unit = unit; l.cur = p.currency; l.stock = stock; l.name = clean(p.name); l.img = (p.images && p.images[0]) || p.imageUrl || null; l.emoji = p.iconEmoji || l.emoji;
         return true;
       });
       saveCart(); if ($("cart").classList.contains("open")) renderCart();
@@ -1418,7 +1448,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     var bn = me.bnpl && me.bnpl.availableMinor > 0 ? me.bnpl : null;
     var bnOk = bn && (bn.currency !== cy || bn.availableMinor >= total);
     var opts = [{ id: "wallet", ic: "wallet", t: "Wallet", d: "Balance " + money(bal, me.walletCurrency) + (walletOk ? "" : " · " + money(total - bal, cy) + " short — top up and buy in one step"), tag: walletOk ? "Instant" : "" }];
-    if (cfg.upi && cfg.upi.enabled) opts.push({ id: "upi", ic: "phone", t: "UPI", d: "GPay, PhonePe, Paytm — any UPI app" });
+    if (cfg.upi && cfg.upi.enabled) opts.push({ id: "upi", ic: "phone", t: "UPI", d: cfg.upi.direct ? "GPay, PhonePe, Paytm — scan and pay, confirmed automatically" : "GPay, PhonePe, Paytm — any UPI app", tag: cfg.upi.direct ? "Auto" : "" });
     if (cfg.binance) opts.push({ id: "binance", ic: "qr", t: "Binance Pay", d: "Pay in the Binance app — your unique amount is confirmed automatically", tag: "Auto" });
     if (cfg.networks.length) opts.push({ id: "crypto", ic: "coins", t: "Crypto", d: "USDT and more — " + cfg.networks.length + " network" + (cfg.networks.length > 1 ? "s" : "") });
     if (bn) opts.push({ id: "bnpl", ic: "clock", t: "Pay Later", d: "Available " + money(bn.availableMinor, bn.currency) + (bnOk ? " — get it now, pay later" : " — not enough for this order"), dis: !bnOk });
@@ -1426,7 +1456,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     var useW = false;
     var pb = { lines: lines.map(function(l){ return { variantId: l.vid, qty: l.qty }; }), total: total, currency: cy, pid: lines[0].pid, fromCart: !!fromCart };
     var label = function(){
-      return { wallet: walletOk ? "Pay " + money(total, cy) + " from wallet" : "Top up " + (shortfall ? money(shortfall, cy) + " " : "") + "and buy", upi: "Pay " + money(same ? (walletOk ? total : shortfall) : total, cy) + " with UPI", binance: "Continue with Binance Pay", crypto: "Continue with crypto", bnpl: "Buy now, pay later" }[sel];
+      return { wallet: walletOk ? "Pay " + money(total, cy) + " from wallet" : "Top up " + (shortfall ? money(shortfall, cy) + " " : "") + "and buy", upi: "Continue with UPI", binance: "Continue with Binance Pay", crypto: "Continue with crypto", bnpl: "Buy now, pay later" }[sel];
     };
     var draw = function(){
       var h = '<div class="cosum">'
@@ -1435,8 +1465,9 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
         + '<div class="lbl" style="margin-top:0">Payment method</div><div class="paylist">'
         + opts.map(function(o){ return '<button type="button" class="payopt' + (o.id === sel ? " picked" : "") + (o.dis ? " dis" : "") + '" data-pay="' + o.id + '"' + (o.dis ? " disabled" : "") + '><span class="ic k-' + o.id + '">' + I(o.ic) + '</span><span class="tx"><b>' + esc(o.t) + (o.tag ? '<span class="paytag">' + esc(o.tag) + '</span>' : "") + '</b><small>' + esc(o.d) + '</small></span><span class="rd"></span></button>'; }).join("")
         + '</div>'
-        + (sel === "binance" && same && bal > 0 && bal < total ? '<label class="sub" style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><input type="checkbox" id="useW"' + (useW ? " checked" : "") + '> Use my wallet balance (' + money(bal, cy) + ') first</label>' : "")
-        + (sel === "upi" || sel === "crypto" || (sel === "wallet" && !walletOk) ? '<div class="note">' + I("info") + '<span>The payment is added to your wallet and your order is placed <b>automatically</b> as soon as it is confirmed.</span></div>' : "")
+        + ((sel === "binance" || sel === "upi" || sel === "crypto") && same && bal > 0 && bal < total ? '<label class="sub" style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><input type="checkbox" id="useW"' + (useW ? " checked" : "") + '> Use my wallet balance (' + money(bal, cy) + ') first</label>' : "")
+        + (sel === "wallet" && !walletOk ? '<div class="note">' + I("info") + '<span>The payment is added to your wallet and your order is placed <b>automatically</b> as soon as it is confirmed.</span></div>' : "")
+        + (sel === "upi" || sel === "crypto" ? '<div class="note">' + I("bolt") + '<span>You pay for <b>this order</b> directly — it is delivered as soon as your payment arrives.</span></div>' : "")
         + '<button class="btn lg block" id="payGo">' + esc(label()) + '</button>'
         + '<div class="secure">' + I("lock") + 'Secure checkout · nothing is charged until you confirm</div>';
       openModal("Confirm your order", h);
@@ -1447,9 +1478,11 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
         if (sel === "wallet" && walletOk) { placeOrder(pb, "wallet", btn); return; }
         if (sel === "bnpl") { placeOrder(pb, "bnpl", btn); return; }
         if (sel === "binance") { payBinance(pb, useW, btn); return; }
-        // UPI / crypto / wallet short: top up first, the order follows automatically.
+        if (sel === "upi") { payUpi(pb, useW, btn); return; }
+        if (sel === "crypto") { payCrypto(pb, useW); return; }
+        // Wallet short: top up first, the order follows automatically.
         pendingBuy = pb;
-        topupModal(same ? (sel === "wallet" ? shortfall : (walletOk ? total : shortfall)) : null, "Pay " + money(same && !walletOk ? shortfall : total, cy) + " — once it's confirmed, your order is placed automatically.", sel === "crypto" ? "crypto" : (sel === "upi" ? "upi" : null));
+        topupModal(shortfall, "Add " + money(shortfall, cy) + " — once it's confirmed, your order is placed automatically.", null);
       };
     };
     draw();
@@ -1478,6 +1511,115 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     openModal("Completing your order", '<div class="waitln"><i></i> Payment received — placing your order…</div>');
     loadMe().then(function(){ placeOrder(pb, "wallet", null); });
     return true;
+  }
+  /** A paid order: empty the cart it came from and show what was delivered. */
+  function orderDone(o, pb){
+    bought(pb); loadMe();
+    var pend = (o.items || []).filter(function(i){ return !i.fulfilledAt; }).length;
+    success({ orderNumber: o.orderNumber, totalMinor: o.totalMinor, currency: o.currency, delivered: o.delivered || [], pendingManual: o.delivered && o.delivered.length ? 0 : pend });
+  }
+  // ── UPI for this order: its own QR. With a unique amount (₹61.14) it confirms by itself. ──
+  function payUpi(pb, useWallet, btn){
+    btn.disabled = true; btn.textContent = "Preparing…";
+    api("checkout/upi", { lines: pb.lines, useWallet: !!useWallet }).then(function(r){
+      if (useWallet) loadMe();
+      upiOrderCard(r, pb);
+    }).catch(function(e){ toast(e.message, "bad"); btn.disabled = false; btn.textContent = "Continue with UPI"; });
+  }
+  // upi:// links only open something where a UPI app lives — on a phone or tablet.
+  function onPhone(){ return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); }
+  function upiOrderCard(r, pb){
+    var phone = onPhone();
+    var amt = "₹" + r.rupees;
+    var h = '<div class="bincard"><p class="sub">Order <b>' + esc(r.orderNumber) + '</b>' + (r.walletUsedMinor ? ' · ' + money(r.walletUsedMinor, "INR") + ' paid from wallet' : '') + ' · pay exactly</p>'
+      + '<div class="amt">' + esc(amt) + '</div>' + copyBtn(r.rupees)
+      + (r.qr ? '<img class="qr" src="' + esc(r.qr) + '" alt="UPI QR"><div class="sub">Scan with GPay, PhonePe, Paytm or any UPI app — the amount is already filled in.</div>' : '')
+      + (phone ? '<a class="btn lg block" style="margin-top:12px" href="' + esc(r.uri) + '">' + I("phone") + 'Open my UPI app</a>' : "")
+      + '<div class="kv" style="text-align:left;margin-top:12px"><div class="l">UPI ID · ' + esc(r.payee) + '</div><div class="v"><code>' + esc(r.upiId) + '</code>' + copyBtn(r.upiId) + '</div></div>'
+      + '<ol class="steps4">' + (r.auto
+        ? '<li>Scan the QR' + (phone ? ' or tap <b>Open my UPI app</b>' : '') + '.</li><li>Pay <b>exactly ' + esc(amt) + '</b> — the paise make your payment unique.</li><li>That is all: we see it arrive and deliver automatically, usually within a minute.</li>'
+        : '<li>Scan the QR' + (phone ? ' or tap <b>Open my UPI app</b>' : '') + ' and pay <b>exactly ' + esc(amt) + '</b>.</li><li>Copy the 12-digit <b>UTR</b> from your UPI receipt.</li><li>Enter it below — your order is delivered as soon as the payment is confirmed.</li>') + '</ol>'
+      + '<div class="waitln" id="upiSt"><i></i> Waiting for your payment…</div><div class="sub" id="upiTm"></div>'
+      + '<div style="text-align:left;margin-top:16px"><label class="sub">' + (r.auto ? 'Paid but not confirmed after 2 minutes? Enter the 12-digit UTR from your UPI receipt' : 'After paying, enter the 12-digit UTR from your UPI receipt') + '</label><div style="display:flex;gap:8px;margin-top:6px"><input id="upiUtr" class="field" style="margin:0" inputmode="numeric" maxlength="20" placeholder="e.g. 412345678901"><button class="btn" id="upiVf">Confirm</button></div></div>'
+      + '</div>';
+    openModal("Pay with UPI", h);
+    var exp = r.expiresAt ? Date.parse(r.expiresAt) : 0, done = false, review = false, late = false;
+    var check = function(){
+      if (done) return;
+      if (exp && !review && !late) { var left = Math.max(0, exp - Date.now()); var mm = Math.floor(left / 60000), ss = Math.floor((left % 60000) / 1000); if ($("upiTm")) $("upiTm").textContent = left > 0 ? "Time left: " + mm + ":" + (ss < 10 ? "0" : "") + ss : "This payment window has ended."; }
+      api("checkout/upi/" + encodeURIComponent(r.orderId)).then(function(o){
+        if (!o || done) return;
+        if (o.status === "PENDING_PAYMENT") {
+          // The payment reference is in and a person is confirming it: nothing left to count down.
+          if (o.review && !review) { review = true; if ($("upiTm")) $("upiTm").textContent = ""; if ($("upiSt")) $("upiSt").innerHTML = "<i></i> Payment received — our team is confirming it. You can close this; the order will be in Orders."; }
+          return;
+        }
+        if (o.status === "EXPIRED" && exp && Date.now() - exp < 11 * 60000) {
+          // A payment made in the last moments is still picked up for a few minutes.
+          if (!late) { late = true; if ($("upiTm")) $("upiTm").textContent = ""; if ($("upiSt")) $("upiSt").innerHTML = "<i></i> The payment window has ended. If you have just paid, keep this open — we are still checking."; }
+          return;
+        }
+        done = true; clearInterval(closeModal._poll);
+        if (o.status === "EXPIRED" || o.status === "CANCELLED") { if ($("upiTm")) $("upiTm").textContent = ""; if ($("upiSt")) $("upiSt").textContent = "This order expired unpaid. If you already paid, contact support with your UTR."; return; }
+        orderDone(o, pb);
+      }).catch(function(){});
+    };
+    clearInterval(closeModal._poll); closeModal._poll = setInterval(check, 6000); check();
+    $("upiVf").onclick = function(){
+      var u = ($("upiUtr").value || "").replace(/[^0-9]/g, ""); if (u.length !== 12) { toast("The UTR has 12 digits"); return; }
+      $("upiVf").disabled = true;
+      api("checkout/upi/verify", { orderId: r.orderId, utr: u }).then(function(x){
+        $("upiVf").disabled = false;
+        if (x.status === "paid") { toast("Payment confirmed", "ok"); check(); setTimeout(check, 1500); return; }
+        if (x.status === "review") { review = true; if ($("upiTm")) $("upiTm").textContent = ""; if ($("upiSt")) $("upiSt").innerHTML = "<i></i> UTR received — our team is confirming your payment…"; }
+        toast(x.message);
+      }).catch(function(e){ $("upiVf").disabled = false; toast(e.message, "bad"); });
+    };
+  }
+  // ── Crypto for this order: its own deposit address — delivered when the payment confirms. ──
+  function payCrypto(pb, useWallet){
+    var net = cfg.networks[0].code;
+    openModal("Pay with crypto", '<div class="cosum"><div class="li"><span>Order total</span><b>' + money(pb.total, pb.currency) + '</b></div></div>'
+      + '<div class="lbl" style="margin-top:0">Pay with</div><div class="nets">' + cfg.networks.map(function(n, i){ return '<div class="net' + (i === 0 ? " sel" : "") + '" data-n="' + esc(n.code) + '">' + esc(n.label) + '</div>'; }).join("") + '</div>'
+      + '<div class="note">' + I("bolt") + '<span>You get a payment address for <b>this order</b>. It is delivered automatically once the payment confirms.</span></div>'
+      + '<button class="btn lg block" id="cyGo">Get payment address</button>');
+    Array.prototype.forEach.call(document.querySelectorAll("[data-n]"), function(el){ el.onclick = function(){ net = el.getAttribute("data-n"); Array.prototype.forEach.call(document.querySelectorAll("[data-n]"), function(x){ x.classList.toggle("sel", x === el); }); }; });
+    $("cyGo").onclick = function(){
+      $("cyGo").disabled = true; $("cyGo").textContent = "Creating address…";
+      api("checkout/crypto", { lines: pb.lines, useWallet: !!useWallet, network: net }).then(function(t){ if (useWallet) loadMe(); cryptoOrderCard(t, pb); })
+        .catch(function(e){ toast(e.message, "bad"); if ($("cyGo")) { $("cyGo").disabled = false; $("cyGo").textContent = "Get payment address"; } });
+    };
+  }
+  function cryptoOrderCard(t, pb){
+    var h = '<p>Order <b>' + esc(t.orderNumber) + '</b>: send <b>exactly</b> this amount on <b>' + esc(t.chain) + '</b>. It is delivered automatically after ' + (t.confirmations || 1) + ' confirmation(s).</p>'
+      + (t.qr ? '<img src="' + esc(t.qr) + '" alt="Payment QR" class="qr"><div class="sub" style="text-align:center;margin-bottom:6px">Scan with your wallet app — this address is for this order only.</div>' : "")
+      + '<div class="kv"><div class="l">Amount</div><div class="v"><code>' + esc(t.amount) + ' ' + esc(t.asset) + '</code>' + copyBtn(t.amount) + '</div></div>'
+      + '<div class="kv"><div class="l">Address (this order only)</div><div class="v"><code>' + esc(t.address) + '</code>' + copyBtn(t.address) + '</div></div>'
+      + (t.memo ? '<div class="kv"><div class="l">Memo / Tag — REQUIRED</div><div class="v"><code>' + esc(t.memo) + '</code>' + copyBtn(t.memo) + '</div></div>' : "")
+      + '<div class="qcard terms"><h4>Important</h4>Send only ' + esc(t.asset) + ' on ' + esc(t.chain) + '. From an exchange, add the withdrawal fee so the full amount arrives.</div>'
+      + '<div class="total"><span id="cst">Waiting for your payment…</span><span class="sub" id="cex"></span></div>'
+      + '<button class="btn ghost block" id="cchk">' + I("refresh") + 'Check payment</button>';
+    openModal("Pay " + t.asset, h);
+    var exp = new Date(t.expiresAt).getTime(), done = false;
+    var deliver = function(){
+      api("orders/" + encodeURIComponent(t.orderId)).then(function(o){
+        if (!o || done || o.status === "PENDING_PAYMENT") return;
+        done = true; clearInterval(closeModal._poll);
+        if (o.status === "EXPIRED" || o.status === "CANCELLED") { if ($("cst")) $("cst").textContent = "This order expired unpaid."; return; }
+        orderDone(o, pb);
+      }).catch(function(){});
+    };
+    var check = function(){
+      if (done) return;
+      api("checkout/crypto/" + encodeURIComponent(t.orderId)).then(function(x){
+        var m = { waiting: "Waiting for your payment…", confirming: "Seen on-chain — confirming…", partially_paid: "Received " + x.received + " of " + x.expected + " — send the rest to the same address", finished: "Paid — delivering…", expired: "Window expired" };
+        if ($("cst")) $("cst").textContent = x.settled ? "Paid — delivering…" : (m[x.status] || x.status);
+        if (x.settled || x.status === "finished") deliver();
+      }).catch(function(){});
+    };
+    $("cchk").onclick = check;
+    clearInterval(closeModal._poll);
+    closeModal._poll = setInterval(function(){ var left = Math.max(0, exp - Date.now()); var mm = Math.floor(left / 60000), ss = Math.floor(left % 60000 / 1000); if ($("cex")) $("cex").textContent = left ? mm + ":" + (ss < 10 ? "0" : "") + ss + " left" : ""; if (Math.floor(Date.now() / 1000) % 10 === 0) check(); }, 1000);
   }
   function payBinance(pb, useWallet, btn){
     btn.disabled = true; btn.textContent = "Preparing…";
@@ -1522,7 +1664,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     }).catch(function(e){ toast(e.message, "bad"); btn.disabled = false; btn.textContent = "Continue with Binance Pay"; });
   }
   function valuesHtml(list){
-    return list.map(function(d){ return '<div class="panel" style="margin:10px 0;padding:14px"><b>' + esc(d.productName) + (d.variantName && !/^standard$/i.test(d.variantName) ? " · " + esc(d.variantName) : "") + '</b>' + (d.replaced ? ' <span class="pill r">replaced</span>' : "")
+    return list.map(function(d){ return '<div class="panel" style="margin:10px 0;padding:14px"><b>' + esc(clean(d.productName)) + (d.variantName && !/^standard$/i.test(d.variantName) ? " · " + esc(clean(d.variantName)) : "") + '</b>' + (d.replaced ? ' <span class="pill r">replaced</span>' : "")
       + d.values.map(function(x){ return '<div class="kv"><div class="l">' + esc(x.label) + '</div><div class="v"><code>' + esc(x.value) + '</code>' + copyBtn(x.value) + '</div></div>'; }).join("") + '</div>'; }).join("");
   }
   function txtOf(list){ return list.map(function(d, i){ return (i + 1) + ". " + d.productName + "\\n" + d.values.map(function(x){ return "   " + x.label + ": " + x.value; }).join("\\n"); }).join("\\n\\n"); }
@@ -1560,6 +1702,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     var pre = needMinor && (me.walletCurrency === "INR") ? Math.ceil(needMinor / 100) : "";
     $("tbody").innerHTML = '<label class="sub">Amount (₹ INR)</label><input class="field" id="ua" inputmode="numeric" placeholder="e.g. 500" value="' + pre + '">'
       + (max ? '<p class="sub" style="margin:-4px 0 10px">Up to ₹' + Math.floor(max) + ' per top-up.</p>' : "")
+      + (cfg.upi && cfg.upi.direct ? '<p class="sub" style="margin:-4px 0 10px">We add a few paise (for example ₹500.37) so your payment is recognised automatically.</p>' : "")
       + '<button class="btn block" id="ugo">Continue</button>'
       + '<p class="sub" style="text-align:center;margin-top:12px">GPay · PhonePe · Paytm · any UPI app</p>';
     $("ugo").onclick = function(){
@@ -1571,21 +1714,40 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   function upiCard(r){
     var h = '<div style="text-align:center">' + (r.qr ? '<img src="' + r.qr + '" alt="UPI QR" class="qr" style="width:220px;height:220px">' : "")
       + '<p class="sub">Scan in GPay / PhonePe / Paytm — the amount is pre-filled.</p>'
-      + '<a class="btn ghost block" href="' + esc(r.uri) + '" style="margin:10px 0">' + I("phone") + 'Open my UPI app</a></div>'
+      + (onPhone() ? '<a class="btn ghost block" href="' + esc(r.uri) + '" style="margin:10px 0">' + I("phone") + 'Open my UPI app</a>' : "") + '</div>'
       + '<div class="kv"><div class="l">Amount</div><div class="v"><code>₹' + esc(r.rupees) + '</code>' + copyBtn(r.rupees) + '</div></div>'
       + '<div class="kv"><div class="l">UPI ID · ' + esc(r.payee) + '</div><div class="v"><code>' + esc(r.upiId) + '</code>' + copyBtn(r.upiId) + '</div></div>'
       + '<div class="kv"><div class="l">You get</div><div class="v"><b>' + esc(r.credit) + '</b>' + (r.rate ? ' <span class="sub">(' + r.rate + ' INR = 1 USD)</span>' : "") + '</div></div>'
-      + '<label class="sub" style="margin-top:12px;display:block">After paying, paste the 12-digit <b>UTR</b> from your UPI receipt</label>'
+      + (r.direct ? '<div class="note" style="margin-top:12px">' + I("bolt") + '<span>Pay <b>exactly ₹' + esc(r.rupees) + '</b>. The paise make your payment unique, so it is added automatically — no UTR needed.</span></div><div class="waitln" id="utSt"><i></i> Waiting for your payment…</div>' : "")
+      + '<label class="sub" style="margin-top:12px;display:block">' + (r.direct ? "Paid but not added after 2 minutes? Paste the 12-digit <b>UTR</b> from your UPI receipt" : "After paying, paste the 12-digit <b>UTR</b> from your UPI receipt") + '</label>'
       + '<input class="field" id="uutr" inputmode="numeric" maxlength="20" placeholder="e.g. 412345678901">'
-      + '<button class="btn ok block" id="usub">Submit payment</button>'
-      + '<p class="sub" style="text-align:center;margin-top:10px">' + (r.auto ? "Verified automatically from your UTR — usually within a minute." : "UPI is checked by our team — crediting can take a little while.") + '</p>';
+      + '<button class="btn ' + (r.direct ? "ghost" : "ok") + ' block" id="usub">' + (r.direct ? "Confirm with UTR" : "Submit payment") + '</button>'
+      + (r.direct ? "" : '<p class="sub" style="text-align:center;margin-top:10px">' + (r.auto ? "Verified automatically from your UTR — usually within a minute." : "UPI is checked by our team — crediting can take a little while.") + '</p>');
     openModal("Pay with UPI", h);
+    var toppedOnce = false;
+    var topped = function(label){
+      if (toppedOnce) return; toppedOnce = true;
+      clearInterval(closeModal._poll); loadMe(); toast(label + " added to your wallet", "ok");
+      setTimeout(function(){ if (resumeBuy()) return; closeModal(); if (cur) openProduct(cur.p.id); else go("wallet"); }, 1200);
+    };
+    if (r.direct) {
+      // No UTR: the page asks whether the unique amount has arrived.
+      var upDone = false, upExp = r.expiresAt ? Date.parse(r.expiresAt) : 0, upLate = false;
+      var upCheck = function(){
+        if (upDone) return;
+        if (upExp && Date.now() > upExp + 11 * 60000) { upDone = true; clearInterval(closeModal._poll); if ($("utSt")) $("utSt").textContent = "This payment window has ended. If you paid, paste your UTR below."; return; }
+        // A payment made in the last moments is still picked up for a few minutes.
+        if (upExp && Date.now() > upExp && !upLate) { upLate = true; if ($("utSt")) $("utSt").innerHTML = "<i></i> The payment window has ended. If you have just paid, keep this open — we are still checking."; }
+        api("topup/upi/status").then(function(x){ if (upDone || x.status !== "credited") return; upDone = true; topped(x.credited); }).catch(function(){});
+      };
+      clearInterval(closeModal._poll); closeModal._poll = setInterval(upCheck, 6000); setTimeout(upCheck, 2500);
+    }
     $("usub").onclick = function(){
       var u = String($("uutr").value || "").replace(/[^0-9]/g, "");
       if (u.length !== 12) { toast("The UTR has 12 digits"); return; }
       $("usub").disabled = true; $("usub").textContent = "Verifying…";
       api("topup/upi/utr", { utr: u }).then(function(x){
-        if (x.status === "credited") { loadMe(); toast("✅ " + x.credited + " added to your wallet"); setTimeout(function(){ if (resumeBuy()) return; closeModal(); if (cur) openProduct(cur.p.id); else go("wallet"); }, 1200); return; }
+        if (x.status === "credited") { topped(x.credited); return; }
         openModal("Payment submitted", '<p>Thanks! We got your UTR <code>' + esc(u) + '</code>.</p><p>' + (x.status === "checking" ? "It hasn't reached our bank feed yet — we keep checking automatically and credit <b>" + esc(x.credit) + "</b> the moment it does (usually a few minutes)." : "Our team is verifying it now — <b>" + esc(x.credit) + "</b> is credited as soon as it clears.") + '</p><button class="btn block" id="uok">OK</button>');
         $("uok").onclick = function(){ closeModal(); loadMe(); };
       }).catch(function(e){ toast(e.message, "bad"); $("usub").disabled = false; $("usub").textContent = "Submit payment"; });
@@ -1653,7 +1815,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
         + '<div class="kpis"><div class="kpi"><span>Total orders</span><b>' + (me.orders != null ? me.orders : r.items.length) + '</b></div><div class="kpi"><span>Delivered' + (r.pages > 1 ? " (this page)" : "") + '</span><b>' + done + '</b></div><div class="kpi"><span>In progress</span><b>' + open + '</b></div></div>';
       if (inp.length) {
         h += '<div class="action"><h3>' + I("mail") + 'Action needed</h3><p class="sub">We need a detail from you to set these up:</p>'
-          + inp.map(function(x){ return '<div style="margin:12px 0 0"><b>' + esc(x.productName) + '</b> <span class="sub">· ' + esc(x.orderNumber) + '</span><label class="sub" style="margin:6px 0">' + esc(x.label) + '</label><div style="display:flex;gap:8px"><input class="field" data-inp="' + esc(x.id) + '" placeholder="' + esc(x.label) + '"><button class="btn" data-inpgo="' + esc(x.id) + '">Send</button></div></div>'; }).join("")
+          + inp.map(function(x){ return '<div style="margin:12px 0 0"><b>' + esc(clean(x.productName)) + '</b> <span class="sub">· ' + esc(x.orderNumber) + '</span><label class="sub" style="margin:6px 0">' + esc(x.label) + '</label><div style="display:flex;gap:8px"><input class="field" data-inp="' + esc(x.id) + '" placeholder="' + esc(x.label) + '"><button class="btn" data-inpgo="' + esc(x.id) + '">Send</button></div></div>'; }).join("")
           + '</div>';
       }
       if (!r.items.length) {
@@ -1665,7 +1827,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
         h += list.length ? '<div class="olist">' + list.map(function(o){
           var s = ST[o.status] || [o.status, ""];
           return '<div class="ocard" data-o="' + esc(o.id) + '"><div class="oic ' + s[1] + '">' + I(OI[o.status] || "box") + '</div>'
-            + '<div class="omain"><div class="ot">' + esc(o.title || o.orderNumber) + '</div><div class="om">#' + esc(o.orderNumber) + ' · ' + ago(o.createdAt) + (o.isReplacement ? ' · replacement' : '') + '</div></div>'
+            + '<div class="omain"><div class="ot">' + esc(clean(o.title || o.orderNumber)) + '</div><div class="om">#' + esc(o.orderNumber) + ' · ' + ago(o.createdAt) + (o.isReplacement ? ' · replacement' : '') + '</div></div>'
             + '<span class="sb ' + s[1] + '">' + s[0] + '</span><b class="oamt">' + money(o.totalMinor, o.currency) + '</b>' + I("chevron-right") + '</div>';
         }).join("") + '</div>' : '<div class="estate"><div class="ei">' + I("search") + '</div><h3>Nothing here</h3><p>No orders match this filter on this page.</p></div>';
         if (r.pages > 1) h += '<div class="pager">' + (r.page > 1 ? '<button class="btn ghost sm" id="op">' + I("arrow-left") + 'Newer</button>' : "") + '<span class="sub">Page ' + r.page + ' of ' + r.pages + '</span>' + (r.page < r.pages ? '<button class="btn ghost sm" id="on">Older' + I("arrow-right") + '</button>' : "") + '</div>';
@@ -1690,7 +1852,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
       var h = '<div class="odh"><div class="oic ' + s[1] + '">' + I(OI[o.status] || "box") + '</div><div><b>Order #' + esc(o.orderNumber) + '</b><span class="sb ' + s[1] + '">' + s[0] + '</span></div></div>'
         + '<div class="steps3"><div class="on">Placed</div><div class="' + (paid ? "on" : "") + '">Paid</div><div class="' + (delivered ? "on" : "") + '">Delivered</div></div>'
         + '<div class="igrid"><div><span>Total</span><b>' + money(o.totalMinor, o.currency) + '</b></div><div><span>Placed</span><b>' + new Date(o.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" }) + ' · ' + new Date(o.createdAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) + '</b></div><div><span>Items</span><b>' + o.items.length + '</b></div></div>'
-        + '<div class="lbl">Items</div>' + o.items.map(function(i){ return '<div class="oitem"><span>' + esc(i.productName) + (i.variantName && !/^standard$/i.test(i.variantName) ? ' <span class="sub">· ' + esc(i.variantName) + '</span>' : "") + ' <span class="sub">×' + i.quantity + '</span></span><span class="sb ' + (i.fulfilledAt ? "g" : "y") + '">' + (i.fulfilledAt ? "Delivered" : "Pending") + (i.expiresAt ? " · until " + i.expiresAt.slice(0, 10) : "") + '</span></div>'; }).join("");
+        + '<div class="lbl">Items</div>' + o.items.map(function(i){ return '<div class="oitem"><span>' + esc(clean(i.productName)) + (i.variantName && !/^standard$/i.test(i.variantName) ? ' <span class="sub">· ' + esc(clean(i.variantName)) + '</span>' : "") + ' <span class="sub">×' + i.quantity + '</span></span><span class="sb ' + (i.fulfilledAt ? "g" : "y") + '">' + (i.fulfilledAt ? "Delivered" : "Pending") + (i.expiresAt ? " · until " + i.expiresAt.slice(0, 10) : "") + '</span></div>'; }).join("");
       if (o.delivered && o.delivered.length) { h += '<div class="lbl">Your delivery</div>'; if (o.delivered.length > 15) h += '<button class="btn ghost block" id="dl2">' + I("download") + 'Download all as .txt</button>'; h += valuesHtml(o.delivered); }
       if (cfg.bot) h += '<a class="btn ghost block" style="margin-top:14px" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=replace">' + I("refresh") + 'Need a replacement? Open in Telegram</a>';
       openModal("Order details", h);
@@ -1716,7 +1878,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
         + '<div class="wstat"><i>' + I("card") + '</i><div><span>Top-up methods</span><b class="s">' + esc(methods.join(" · ") || "Telegram bot") + '</b></div></div></div></div>';
       h += '<div class="txl"><h3>Recent activity</h3>' + (w.entries.length ? w.entries.map(function(e){
           var pos = e.amountMinor >= 0, t = TXL[e.type] || [pos ? "arrow-down" : "arrow-up", (e.type || "").replace(/_/g, " ").toLowerCase()];
-          return '<div class="txr"><div class="ti' + (pos ? " p" : "") + '">' + I(t[0]) + '</div><div style="min-width:0"><b>' + esc(e.note || t[1]) + '</b><small>' + esc(t[1]) + ' · ' + ago(e.createdAt) + '</small></div><div class="ta' + (pos ? " p" : "") + '">' + (pos ? "+" : "−") + money(Math.abs(e.amountMinor), e.currency) + '<small>Balance ' + money(e.balanceAfterMinor, e.currency) + '</small></div></div>';
+          return '<div class="txr"><div class="ti' + (pos ? " p" : "") + '">' + I(t[0]) + '</div><div style="min-width:0"><b>' + esc(clean(e.note || t[1])) + '</b><small>' + esc(t[1]) + ' · ' + ago(e.createdAt) + '</small></div><div class="ta' + (pos ? " p" : "") + '">' + (pos ? "+" : "−") + money(Math.abs(e.amountMinor), e.currency) + '<small>Balance ' + money(e.balanceAfterMinor, e.currency) + '</small></div></div>';
         }).join("") : '<div class="estate" style="border:0;background:none;padding:36px 10px"><div class="ei">' + I("wallet") + '</div><h3>No activity yet</h3><p>Top up with UPI or crypto to get started.</p></div>') + '</div>';
       el.innerHTML = h; $("wt").onclick = function(){ topupModal(null); };
     }).catch(function(e){ el.innerHTML = '<div class="estate" style="margin-top:32px"><div class="ei">' + I("alert") + '</div><h3>Could not load the wallet</h3><p>' + esc(e.message) + '</p></div>'; });

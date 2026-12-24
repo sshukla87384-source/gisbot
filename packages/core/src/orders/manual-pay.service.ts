@@ -1,7 +1,8 @@
 import { randomInt } from "node:crypto";
 import { loadConfig } from "@gis/config";
 import { orderUnitsFor, txTimeoutForUnits } from "./tx-budget.js";
-import { BINANCE_SESSION_MIN, UPI_SESSION_MIN } from "./binance-window.js";
+import { BINANCE_SESSION_MIN, UPI_SESSION_MIN, UPI_WEB_SESSION_MIN } from "./binance-window.js";
+import { uniqueUpiAmountTx } from "./upi-amount.js";
 import { nextOrderNumber, prisma, type Currency } from "@gis/database";
 import { CoreError, cb, effectiveHours, encryptSecret, decryptSecret, formatMinor, type CurrencyCode, isCoreError } from "@gis/shared";
 import { enqueueAdminAlert, enqueueEmail, enqueueTelegramMessage, enqueueTelegramDocument, DELIVERY_BUTTONS, DELIVERY_FOLLOWUP, deliveryButtons } from "../queues.js";
@@ -62,6 +63,8 @@ export interface UpiCheckoutResult {
   walletUsedMinor: number;
   /** Full order value before the wallet was applied. */
   orderTotalMinor: number;
+  /** Paise added to make the amount unique (website "direct" UPI); 0 when it is the plain amount. */
+  uniqueTailMinor: number;
 }
 
 
@@ -234,24 +237,40 @@ export async function applyWalletTx(
 /**
  * Manual UPI checkout (INR). Customer pays to the configured UPI ID and submits
  * a reference; the admin confirms in the panel/bot (same fulfilment path).
+ *
+ * `direct` + `source: "WEB"`: buy exactly these lines from the website, leaving
+ * the bot cart and its coupon alone. `uniqueAmount`: the order owes an amount
+ * no other open payment owes, so the merchant feed can confirm it by itself.
  */
-export async function createUpiManualCheckout(userId: string, opts: { useWallet?: boolean } = {}): Promise<UpiCheckoutResult> {
+export async function createUpiManualCheckout(
+  userId: string,
+  opts: {
+    useWallet?: boolean; currency?: Currency; direct?: Array<{ variantId: string; quantity: number }>; source?: "WEB"; uniqueAmount?: boolean;
+    /** The owner's UPI limit on what is paid by UPI (INR minor). Over it nothing is created: the whole checkout rolls back. */
+    maxOwedMinor?: number | null;
+  } = {},
+): Promise<UpiCheckoutResult> {
   const cfg = loadConfig();
   const upiId = cfg.UPI_ID;
   if (!upiId) throw new CoreError("VALIDATION_FAILED", "UPI is not configured");
 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
-  const expiresAt = new Date(Date.now() + UPI_SESSION_MIN * 60_000);
+  const cur: Currency = opts.currency ?? (user.currency as Currency);
+  const expiresAt = new Date(Date.now() + (opts.source === "WEB" ? UPI_WEB_SESSION_MIN : UPI_SESSION_MIN) * 60_000);
   const created = await prisma.$transaction(async (tx) => {
     await cancelStalePendingTx(tx, userId);
-    const lines = await priceCart(tx, userId, user.currency);
+    const lines = opts.direct ? await priceCart(tx, userId, cur, "DIRECT", opts.direct) : await priceCart(tx, userId, cur);
+    if (opts.direct && lines.length === 0) throw new CoreError("CART_ITEM_UNAVAILABLE");
     const subtotalMinor = lines.reduce((sum, l) => sum + l.unitPriceMinor * l.quantity, 0);
-    const coupon = await resolveCartCouponTx(tx, userId, user.currency, subtotalMinor, couponLines(lines));
+    const coupon = opts.direct ? null : await resolveCartCouponTx(tx, userId, cur, subtotalMinor, couponLines(lines));
     const discountMinor = coupon?.discountMinor ?? 0;
     const totalMinor = Math.max(0, subtotalMinor - discountMinor);
     const orderNumber = await nextOrderNumber(tx);
     const order = await tx.order.create({
-      data: { orderNumber, userId, status: "PENDING_PAYMENT", currency: user.currency, subtotalMinor, discountMinor, couponId: coupon?.couponId ?? null, totalMinor, expiresAt },
+      data: {
+        orderNumber, userId, status: "PENDING_PAYMENT", currency: cur, subtotalMinor, discountMinor, couponId: coupon?.couponId ?? null, totalMinor, expiresAt,
+        ...(opts.source ? { channel: opts.source } : {}),
+      },
     });
     for (const line of lines) {
       const isUnitStocked = line.productType === "LICENSE_KEY" || line.productType === "DIGITAL_ACCOUNT";
@@ -271,14 +290,29 @@ export async function createUpiManualCheckout(userId: string, opts: { useWallet?
     if (coupon) await recordCouponUseTx(tx, coupon.couponId, userId, order.id, discountMinor);
     // Spend wallet balance first when asked; only the remainder is paid by UPI.
     const applied = opts.useWallet
-      ? await applyWalletTx(tx, userId, order.id, orderNumber, totalMinor, { orderCurrency: user.currency })
+      ? await applyWalletTx(tx, userId, order.id, orderNumber, totalMinor, { orderCurrency: cur })
       : { walletUsed: 0, owed: totalMinor };
-    return { orderId: order.id, orderNumber, totalMinor: applied.owed, walletUsedMinor: applied.walletUsed, orderTotalMinor: totalMinor };
-  });
+    if (opts.maxOwedMinor != null && applied.owed > opts.maxOwedMinor) throw new CoreError("VALIDATION_FAILED", "UPI_OVER_LIMIT");
+    let owed = applied.owed;
+    let tail = 0;
+    if (opts.uniqueAmount && cur === "INR" && applied.owed > 0) {
+      // Website: ₹61 → ₹61.14. The amount IS the reference — nothing to type.
+      const unique = await uniqueUpiAmountTx(tx, applied.owed, order.id);
+      if (unique !== null) {
+        tail = unique - applied.owed;
+        owed = unique;
+        // "UPI" marks an order the merchant feed may confirm by its amount.
+        await tx.order.update({ where: { id: order.id }, data: { totalMinor: owed, binanceAsset: "UPI" } });
+      }
+    }
+    return { orderId: order.id, orderNumber, totalMinor: owed, walletUsedMinor: applied.walletUsed, orderTotalMinor: totalMinor, uniqueTailMinor: tail };
+  }, opts.direct ? { timeout: txTimeoutForUnits(opts.direct.reduce((n, d) => n + d.quantity, 0)), maxWait: 10_000 } : undefined);
   await enqueueAdminAlert(
-    `🇮🇳 New UPI order ${created.orderNumber} — ${formatMinor(created.totalMinor, user.currency as CurrencyCode)}. Verify payment to ${upiId}, then confirm in the panel.`,
+    created.uniqueTailMinor > 0
+      ? `🇮🇳 New UPI order ${created.orderNumber} (website) — ${formatMinor(created.totalMinor, cur as CurrencyCode)}, a unique amount. Confirms by itself when exactly this amount reaches ${upiId}; otherwise verify the payment and confirm in the panel.`
+      : `🇮🇳 New UPI order ${created.orderNumber}${opts.source === "WEB" ? " (website)" : ""} — ${formatMinor(created.totalMinor, cur as CurrencyCode)}. Verify payment to ${upiId}, then confirm in the panel.`,
   );
-  return { ...created, currency: user.currency, upiId, payeeName: cfg.UPI_PAYEE_NAME ?? null };
+  return { ...created, currency: cur, upiId, payeeName: cfg.UPI_PAYEE_NAME ?? null };
 }
 
 /**

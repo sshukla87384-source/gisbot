@@ -296,7 +296,11 @@ function ipnUrl(): string | undefined {
  * soft stock reservation like the hosted-gateway path, because the customer
  * will take several minutes to pay and the keys must still be there.
  */
-export async function createCryptoCheckout(userId: string, opts: { network: string; useWallet?: boolean }): Promise<CryptoCheckoutResult> {
+export async function createCryptoCheckout(
+  userId: string,
+  /** `direct` + `source: "WEB"`: buy exactly these lines from the website, leaving the bot cart and its coupon alone. */
+  opts: { network: string; useWallet?: boolean; direct?: Array<{ variantId: string; quantity: number }>; source?: "WEB" },
+): Promise<CryptoCheckoutResult> {
   const net = cryptoNetwork(opts.network);
   if (!net) throw new CoreError("VALIDATION_FAILED", "Unknown network");
   // Our own terminal first; the processor only for networks it does not cover.
@@ -308,13 +312,14 @@ export async function createCryptoCheckout(userId: string, opts: { network: stri
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   const currency = user.currency as Currency;
   const expiresAt = new Date(Date.now() + CRYPTO_SESSION_MIN * 60_000);
-  const units = await cartUnitsFor(userId);
+  const units = opts.direct ? opts.direct.reduce((n, d) => n + d.quantity, 0) : await cartUnitsFor(userId);
 
   const created = await prisma.$transaction(async (tx) => {
     await cancelStalePendingTx(tx, userId);
-    const lines = await priceCart(tx, userId, currency);
+    const lines = opts.direct ? await priceCart(tx, userId, currency, "DIRECT", opts.direct) : await priceCart(tx, userId, currency);
+    if (opts.direct && lines.length === 0) throw new CoreError("CART_ITEM_UNAVAILABLE");
     const subtotalMinor = lines.reduce((s, l) => s + l.unitPriceMinor * l.quantity, 0);
-    const coupon = await resolveCartCouponTx(tx, userId, currency, subtotalMinor, couponLines(lines));
+    const coupon = opts.direct ? null : await resolveCartCouponTx(tx, userId, currency, subtotalMinor, couponLines(lines));
     const discountMinor = coupon?.discountMinor ?? 0;
     const totalMinor = Math.max(0, subtotalMinor - discountMinor);
     const orderNumber = await nextOrderNumber(tx);
@@ -323,6 +328,7 @@ export async function createCryptoCheckout(userId: string, opts: { network: stri
         orderNumber, userId, status: "PENDING_PAYMENT", currency,
         subtotalMinor, discountMinor, couponId: coupon?.couponId ?? null, totalMinor, expiresAt,
         binanceAsset: net.code.toUpperCase(),
+        ...(opts.source ? { channel: opts.source } : {}),
       },
     });
     if (coupon) await recordCouponUseTx(tx, coupon.couponId, userId, order.id, discountMinor);

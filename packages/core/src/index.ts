@@ -65,4 +65,5 @@ export * from "./tg-html.js";
 export * from "./premium-emoji.service.js";
 export * from "./orders/delivery-notify.js";
 export * from "./upi-topup.service.js";
+export * from "./upi-direct.service.js";
 export * from "./email-layout.js";

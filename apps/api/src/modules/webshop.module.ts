@@ -39,11 +39,23 @@ import {
   getPaymentRails,
   binanceOffered,
   webBinanceCheckout,
+  webUpiCheckout,
+  webCryptoCheckout,
   webBnplInfo,
   verifyBinanceByTxnId,
+  claimUpiUtrForOrder,
+  shouldAutoDeliverUpi,
+  confirmManualPayment,
+  holdOrderForReview,
+  nudgeUpiDirect,
+  upiDirectAvailable,
+  reserveUpiTopupAmount,
+  releaseUpiTopupIntent,
+  upiTopupIntentStatus,
   getUpiAutoPolicy,
   getInrPerUsdt,
   hasUpiUtrBeenUsed,
+  upiUtrKey,
   markUpiUtrPending,
   stashUpiTopupClaim,
   settleUpiTopup,
@@ -133,6 +145,8 @@ const buyBody = z.object({
 });
 const binanceBody = z.object({ variantId: z.string().min(1).max(64).optional(), qty: z.number().int().min(1).max(100_000).optional(), lines: z.array(lineSchema).min(1).max(25).optional(), useWallet: z.boolean().optional() });
 const binanceTxnBody = z.object({ orderId: z.string().min(5).max(40), txnId: z.string().min(6).max(64).regex(/^[A-Za-z0-9_-]+$/) });
+const upiOrderUtrBody = z.object({ orderId: z.string().min(5).max(40), utr: z.string().min(6).max(64) });
+const cryptoCheckoutBody = z.object({ variantId: z.string().min(1).max(64).optional(), qty: z.number().int().min(1).max(100_000).optional(), lines: z.array(lineSchema).min(1).max(25).optional(), useWallet: z.boolean().optional(), network: z.string().min(2).max(32) });
 const emailBody = z.object({ email: z.string().min(3).max(254) });
 const codeBody = z.object({ email: z.string().min(3).max(254), code: z.string().regex(/^\d{6}$/), ref: z.string().max(40).optional() });
 const applyBody = z.object({
@@ -159,14 +173,27 @@ const upiAmountBody = z.object({ amount: z.number().positive().max(1_000_000) })
 const upiUtrBody = z.object({ utr: z.string().min(6).max(64) });
 const escH = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/**
+ * Look at the merchant account now — but never keep a customer's request
+ * waiting for it. It normally answers well inside the limit; when it is slow
+ * the look carries on in the background and the page's next check sees it.
+ */
+async function nudgeBriefly(gapSec: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<void>((resolve) => { timer = setTimeout(resolve, 2500); });
+  await Promise.race([nudgeUpiDirect(gapSec).catch(() => undefined), cap]);
+  if (timer) clearTimeout(timer);
+}
+
 /** UPI for the website: on when the rail is on and the shop has a UPI ID. */
-async function upiWebInfo(): Promise<{ enabled: boolean; maxInr: number | null }> {
+async function upiWebInfo(): Promise<{ enabled: boolean; maxInr: number | null; direct: boolean }> {
   const cfg = loadConfig();
-  if (!cfg.UPI_ID?.trim()) return { enabled: false, maxInr: null };
-  const [rails, pol] = await Promise.all([getPaymentRails().catch(() => null), getUpiAutoPolicy().catch(() => null)]);
-  if (rails && !rails.upiEnabled) return { enabled: false, maxInr: null };
+  if (!cfg.UPI_ID?.trim()) return { enabled: false, maxInr: null, direct: false };
+  const [rails, pol, direct] = await Promise.all([getPaymentRails().catch(() => null), getUpiAutoPolicy().catch(() => null), upiDirectAvailable().catch(() => false)]);
+  if (rails && !rails.upiEnabled) return { enabled: false, maxInr: null, direct: false };
   const caps = [pol?.maxMinor ?? 0, rails?.upiMaxMinor ?? 0].filter((n) => n > 0);
-  return { enabled: true, maxInr: caps.length ? Math.min(...caps) / 100 : null };
+  // `direct`: payments are recognised by a unique amount (₹61.14) — no UTR to type.
+  return { enabled: true, maxInr: caps.length ? Math.min(...caps) / 100 : null, direct };
 }
 
 /** Binance Pay for the website: on when the rail is on; the owner's pay link (+ its QR) when set. */
@@ -681,6 +708,150 @@ export class WebShopController {
     return { status: "pending", reason: r.reason, message: msg[r.reason] ?? "Not confirmed yet." };
   }
 
+  /**
+   * 🇮🇳 UPI for THIS order — a real order with its own QR, not a wallet top-up.
+   * With the merchant feed connected it owes a unique amount (₹61 → ₹61.14)
+   * and confirms by itself; otherwise the customer sends the UTR.
+   */
+  @Post("checkout/upi")
+  @Header("Cache-Control", "no-store")
+  async upiCheckout(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await this.requireReseller(user.id);
+    await limit(`upico:${user.id}`, 8, 600);
+    if (!(await upiWebInfo()).enabled) throw new ApiError(400, "UPI_OFF", "UPI is not available right now — please pick another way to pay.");
+    const b = binanceBody.safeParse(body);
+    const lines = b.success ? linesOf(b.data) : null;
+    if (!b.success || !lines) throw new ApiError(400, "VALIDATION", "Bad request — please reload the page.");
+    const r = await webUpiCheckout({ id: user.id, currency: user.currency }, lines, b.data.useWallet === true);
+    if (!r.ok) throw new ApiError(400, r.reason.toUpperCase(), r.message);
+    const payee = r.payee || loadConfig().STORE_NAME;
+    // The order number rides along as the note; the AMOUNT is what identifies the payment.
+    const uri = `upi://pay?pa=${encodeURIComponent(r.upiId)}&pn=${encodeURIComponent(payee)}&am=${r.rupees}&cu=INR&tn=${encodeURIComponent(r.orderNumber)}&tr=${encodeURIComponent(r.orderNumber.replace(/[^A-Za-z0-9]/g, ""))}`;
+    return { ...r, payee, uri, qr: await qrImage(uri) };
+  }
+
+  /** 🇮🇳 The page of a customer who is paying by UPI asks here: look at the merchant account now, then report the order. */
+  @Get("checkout/upi/:id")
+  @Header("Cache-Control", "no-store")
+  async upiCheckoutStatus(@Req() req: ApiRequest, @Param("id") id: string) {
+    const user = await this.who(req);
+    await limit(`upichk:${user.id}`, 40, 60);
+    const oid = id.slice(0, 64);
+    const o = await miniAppOrder(user.id, oid);
+    if (!o) throw new ApiError(404, "NOT_FOUND", "Order not found.");
+    if (o.status !== "PENDING_PAYMENT" && o.status !== "EXPIRED") return o;
+    const row = await prisma.order.findFirst({ where: { id: oid, userId: user.id }, select: { createdAt: true, expiresAt: true, binanceTxnId: true } });
+    // `review`: the payment reference is in and a person is confirming it — the page stops counting down.
+    const review = o.status === "PENDING_PAYMENT" && String(row?.binanceTxnId ?? "").startsWith("upi:");
+    const age = row ? Date.now() - row.createdAt.getTime() : 0;
+    // Worth asking the merchant account: an open order (also one whose UTR is in — the feed may
+    // just be behind), or an expired one in the few minutes a late payment can still revive it.
+    const live = o.status === "PENDING_PAYMENT" ? age < 45 * 60_000 : Boolean(row?.expiresAt && Date.now() - row.expiresAt.getTime() < 12 * 60_000);
+    if (!live) return { ...o, review };
+    // Most payments land in the first minutes: ask the merchant account often then, less often after.
+    await nudgeBriefly(age < 5 * 60_000 ? 10 : 25);
+    const fresh = (await miniAppOrder(user.id, oid)) ?? o;
+    return { ...fresh, review: fresh.status === "PENDING_PAYMENT" && review };
+  }
+
+  /** 🇮🇳 "I've paid": the 12-digit UTR — proven against the merchant account, or sent to the team. */
+  @Post("checkout/upi/verify")
+  async upiOrderVerify(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await limit(`upivf:${user.id}`, 10, 600);
+    const b = upiOrderUtrBody.safeParse(body);
+    const digits = b.success ? b.data.utr.replace(/\D/g, "") : "";
+    if (!b.success || digits.length !== 12) throw new ApiError(400, "BAD_UTR", "Paste the 12-digit UTR from your UPI receipt (digits only).");
+    const order = await prisma.order.findFirst({ where: { id: b.data.orderId, userId: user.id }, select: { id: true, orderNumber: true, status: true, totalMinor: true, currency: true, binanceTxnId: true } });
+    if (!order) throw new ApiError(404, "NOT_FOUND", "Order not found.");
+    if (order.currency !== "INR") throw new ApiError(400, "NOT_UPI", "That order is not a UPI order.");
+    const settledNow = async (): Promise<boolean> => {
+      const cur = await prisma.order.findUnique({ where: { id: order.id }, select: { status: true } });
+      return ["PAID", "COMPLETED", "PENDING_FULFILLMENT", "AWAITING_STOCK"].includes(String(cur?.status));
+    };
+    if (["PAID", "COMPLETED", "PENDING_FULFILLMENT", "AWAITING_STOCK"].includes(order.status)) return { status: "paid", orderNumber: order.orderNumber };
+    // The order may already carry this very UTR — read from the merchant account
+    // when its amount arrived — and only be waiting for a second proof. This is it.
+    const already = order.binanceTxnId === upiUtrKey(digits);
+    if (!already && String(order.binanceTxnId ?? "").startsWith("upi:") && order.status === "PENDING_PAYMENT") {
+      return { status: "review", message: "We already have a payment reference for this order — our team is confirming it." };
+    }
+    if (!already) {
+      // @unique on the order: one UPI payment settles exactly one order.
+      const claim = await claimUpiUtrForOrder(order.id, digits);
+      if (!claim.ok) {
+        // Confirmed by its amount in this same moment? Then there is nothing left to do.
+        if (await settledNow()) return { status: "paid", orderNumber: order.orderNumber };
+        return claim.reason === "ALREADY_USED"
+          ? { status: "pending", reason: claim.reason, message: "That UTR was already used for another payment — paste the UTR of this payment." }
+          : { status: "pending", reason: claim.reason, message: "This order is no longer waiting for payment — check Orders, or contact support if you paid." };
+      }
+    }
+    const decision = await shouldAutoDeliverUpi(order.id, digits);
+    if (decision.auto) {
+      try {
+        await confirmManualPayment(order.id);
+        await enqueueAdminAlert(`✅ UPI confirmed by UTR — ${order.orderNumber} (website) · ₹${(order.totalMinor / 100).toFixed(2)} · UTR ${digits}.`).catch(() => undefined);
+        return { status: "paid", orderNumber: order.orderNumber };
+      } catch { /* delivery failed after the claim: a human takes it from here */ }
+    }
+    if (await settledNow()) return { status: "paid", orderNumber: order.orderNumber };
+    const review = { status: "review", message: "Thanks — we have your UTR. Our team is confirming the payment; your order is delivered as soon as it clears." };
+    // Already with the team (its amount arrived and they were asked): one request is enough.
+    if (already) return review;
+    // Paid but not proven yet: keep the order for a day so it is still there when the team approves.
+    await holdOrderForReview(order.id);
+    const who = user.email ?? (user.telegramId ? `Telegram ${user.telegramId}` : null) ?? user.firstName ?? "customer";
+    await enqueueAdminAlert(
+      [
+        "🇮🇳 <b>UPI payment to review</b> <i>(website order)</i>",
+        `🧾 Order <code>${escH(order.orderNumber)}</code> — due <b>₹${(order.totalMinor / 100).toFixed(2)}</b>`,
+        `👤 ${escH(String(who))}`,
+        `Ref: <code>${digits}</code>`,
+        ...(decision.auto ? [] : [`Auto-check: ${decision.reason}`]),
+      ].join("\n"),
+      [
+        { text: "✅ Approve & deliver", callbackData: `adm:approve:${order.id}`, style: "success" },
+        { text: "❌ Reject", callbackData: `adm:reject:${order.id}`, style: "danger" },
+      ],
+    ).catch(() => undefined);
+    return review;
+  }
+
+  /** 🌐 Crypto for THIS order: its own deposit address and QR — no wallet top-up in between. */
+  @Post("checkout/crypto")
+  @Header("Cache-Control", "no-store")
+  async cryptoCheckout(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await this.requireReseller(user.id);
+    await limit(`cryco:${user.id}`, 8, 600);
+    const b = cryptoCheckoutBody.safeParse(body);
+    const lines = b.success ? linesOf(b.data) : null;
+    if (!b.success || !lines) throw new ApiError(400, "VALIDATION", "Bad request — please reload the page.");
+    const r = await webCryptoCheckout({ id: user.id, currency: user.currency }, lines, b.data.network, b.data.useWallet === true);
+    if (!r.ok) throw new ApiError(400, r.reason.toUpperCase(), r.message);
+    return { ...r, qr: await qrImage(r.address) };
+  }
+
+  /** 🌐 Where does this order's crypto payment stand? Asking also settles it the moment it is in. */
+  @Get("checkout/crypto/:id")
+  @Header("Cache-Control", "no-store")
+  async cryptoCheckoutStatus(@Req() req: ApiRequest, @Param("id") id: string) {
+    const user = await this.who(req);
+    await limit(`crychk:${user.id}`, 30, 60);
+    try {
+      const r = await checkCryptoPayment("order", id.slice(0, 64), user.id);
+      return { status: r.status, received: r.actuallyPaid, expected: r.payAmount, asset: r.payCurrency, settled: r.settled };
+    } catch (e) {
+      if (isCoreError(e)) throw new ApiError(400, e.code, e.message);
+      throw e;
+    }
+  }
+
   @Post("topup/crypto")
   async topup(@Req() req: ApiRequest, @Body() body: unknown) {
     this.csrf(req);
@@ -788,17 +959,43 @@ export class WebShopController {
     const cfg = loadConfig();
     const upiId = (cfg.UPI_ID ?? "").trim();
     const payee = cfg.UPI_PAYEE_NAME || cfg.STORE_NAME;
-    const rupees = (minor / 100).toFixed(2);
+    // A unique amount (₹500 → ₹500.37) lets the merchant feed confirm it — no UTR to type.
+    // Stay inside the per-top-up limit: the extra paise must not push it over.
+    const capMinor = info.maxInr ? Math.round(info.maxInr * 100) : null;
+    const base = capMinor !== null && minor + 99 > capMinor ? Math.max(100, capMinor - 100) : minor;
+    const intent = await reserveUpiTopupAmount(user.id, base).catch(() => null);
+    const payMinor = intent?.inrMinor ?? minor;
+    const rupees = (payMinor / 100).toFixed(2);
     const uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`WALLET-${user.id.slice(-6)}`)}&tr=${encodeURIComponent(`W${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString("hex").toUpperCase()}`)}`;
     const [rate, wallet, qr, pol] = await Promise.all([getInrPerUsdt(), getWallet(user.id).catch(() => null), qrImage(uri), getUpiAutoPolicy().catch(() => null)]);
-    await getRedis().set(`webupi:${user.id}`, JSON.stringify({ minor, at: Date.now() }), "EX", 3600);
+    await getRedis().set(`webupi:${user.id}`, JSON.stringify({ minor: payMinor, at: intent?.at ?? Date.now() }), "EX", 3600);
     const inrWallet = wallet?.currency === "INR";
     return {
       upiId, payee, rupees, uri, qr,
-      credit: inrWallet ? `₹${rupees}` : `$${(Math.max(1, Math.round(minor / rate)) / 100).toFixed(2)}`,
+      credit: inrWallet ? `₹${rupees}` : `$${(Math.max(1, Math.round(payMinor / rate)) / 100).toFixed(2)}`,
       rate: inrWallet ? null : rate,
       auto: Boolean(pol?.enabled),
+      // true: the page just waits — the payment is recognised by its amount.
+      direct: intent !== null,
+      expiresAt: intent ? new Date(intent.exp).toISOString() : null,
     };
+  }
+
+  /** 🇮🇳 UPI top-up without a UTR: has the unique amount arrived yet? */
+  @Get("topup/upi/status")
+  @Header("Cache-Control", "no-store")
+  async upiTopupStatus(@Req() req: ApiRequest) {
+    const user = await this.who(req);
+    await limit(`upist:${user.id}`, 40, 60);
+    let st = await upiTopupIntentStatus(user.id);
+    if (st.state === "waiting") {
+      // Most payments land in the first minutes: ask the merchant account often then, less often after.
+      await nudgeBriefly(Date.now() - st.openedAt < 5 * 60_000 ? 10 : 25);
+      st = await upiTopupIntentStatus(user.id);
+    }
+    if (st.state === "credited") return { status: "credited", credited: st.credited };
+    if (st.state === "waiting") return { status: "waiting", rupees: st.rupees, expiresAt: st.expiresAt };
+    return { status: "none" };
   }
 
   /** 🇮🇳 UPI top-up, step 2: the 12-digit UTR → auto-verified, or sent to the team (same as the bot). */
@@ -812,7 +1009,12 @@ export class WebShopController {
     if (digits.length !== 12) throw new ApiError(400, "BAD_UTR", "Paste the 12-digit UTR from your UPI receipt (digits only).");
     const raw = await getRedis().get(`webupi:${user.id}`);
     const pend = raw ? (JSON.parse(raw) as { minor: number; at: number }) : null;
-    if (!pend || !(pend.minor > 0)) throw new ApiError(400, "NO_TOPUP", "That top-up expired — start a new one.");
+    if (!pend || !(pend.minor > 0)) {
+      // Recognised by its amount a moment ago? Then that is the answer, not "expired".
+      const st = await upiTopupIntentStatus(user.id).catch(() => ({ state: "none" as const }));
+      if (st.state === "credited") return { status: "credited", credited: st.credited };
+      throw new ApiError(400, "NO_TOPUP", "That top-up expired — start a new one.");
+    }
     if (await hasUpiUtrBeenUsed(digits)) throw new ApiError(409, "UTR_USED", "That UTR has already been submitted. Each UPI payment can be credited once — if you paid again, send the UTR of the new payment.");
     await markUpiUtrPending(digits);
     const rate = await getInrPerUsdt();
@@ -820,6 +1022,8 @@ export class WebShopController {
     const claim = { userId: user.id, inrMinor: pend.minor, usdMinor, utr: digits, at: pend.at };
     const claimId = await stashUpiTopupClaim(claim);
     await getRedis().del(`webupi:${user.id}`);
+    // The UTR now speaks for this payment: stop waiting for its amount.
+    await releaseUpiTopupIntent(user.id);
     const auto = await settleUpiTopup(claimId, claim).catch(() => ({ ok: false as const, reason: "ERROR" }));
     if (auto.ok) return { status: "credited", credited: `${auto.currency === "INR" ? "₹" : "$"}${(auto.creditMinor / 100).toFixed(2)}` };
     const wallet = await getWallet(user.id).catch(() => null);

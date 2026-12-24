@@ -11,6 +11,7 @@ import { adjustWallet, autoRefundStuckStock, dispatchDueBroadcasts, enqueueAdmin
   pollBinancePayments,
   pollUpiCredits,
   settlePendingUpiTopups,
+  settleUpiDirect,
   pollCryptoPayments,
   pollTerminalPayments,
   sweepTerminalPayments,
@@ -382,6 +383,8 @@ async function dailyMoneySummary(): Promise<void> {
  */
 async function upiPoll(): Promise<void> {
   await pollUpiCredits().catch(() => 0);
+  // Website payments with a unique amount (₹61.14) settle by themselves — no UTR.
+  await settleUpiDirect().catch(() => 0);
   // Top-ups pasted before BharatPe showed the payment get credited now.
   await settlePendingUpiTopups().catch(() => 0);
 }

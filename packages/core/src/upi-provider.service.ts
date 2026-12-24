@@ -3,6 +3,10 @@ import { encryptSecret, decryptSecret } from "@gis/shared";
 import { loadConfig } from "@gis/config";
 import { logEvent } from "./logs.service.js";
 import { enqueueAdminAlert } from "./queues.js";
+import { getRedis } from "./redis.js";
+
+/** Set while the merchant session is dead, so nothing promises "confirmed automatically" meanwhile. */
+export const UPI_SESSION_DOWN_KEY = "upi:session:down";
 
 /**
  * Reads confirmed incoming credits from the merchant account.
@@ -183,13 +187,23 @@ export async function pollUpiCredits(): Promise<number> {
     if (e instanceof UpiSessionExpired) {
       // Loud on purpose. A silent fallback to manual approval is
       // indistinguishable from a quiet day and can go unnoticed for a week.
-      await enqueueAdminAlert(
+      // But once per ten minutes, not once per poll: the website also asks
+      // while a customer is waiting, which would repeat it every few seconds.
+      let first = true;
+      try {
+        const redis = getRedis();
+        await redis.set(UPI_SESSION_DOWN_KEY, "1", "EX", 900);
+        first = (await redis.set("upi:session:alerted", "1", "EX", 600, "NX")) === "OK";
+      } catch { /* Redis down: alert anyway */ }
+      if (first) await enqueueAdminAlert(
         "🔴 <b>BharatPe session expired.</b>\n\nUPI payments cannot be verified automatically and are all waiting for your approval.\n\nPaste a fresh Cookie and Token in Payments → 🏦 BharatPe verification.",
       ).catch(() => undefined);
     }
     await logEvent("payment", "error", "upi.poll", `UPI credit poll failed: ${String(e instanceof Error ? e.message : e).slice(0, 200)}`).catch(() => undefined);
     return 0;
   }
+  // The session answered: automatic confirmation is available again.
+  try { await getRedis().del(UPI_SESSION_DOWN_KEY); } catch { /* best effort */ }
   let stored = 0;
   for (const row of rows) {
     // PAYMENT_ALL returns outgoing rows too. A payout or refund carries a

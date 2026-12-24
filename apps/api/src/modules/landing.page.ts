@@ -8,7 +8,7 @@
  * Same design system as the web shop: tokens, fonts and icons from ui.kit.
  */
 import { AUTH_CSS, AUTH_SCRIPT, authWidget } from "./auth.widget.js";
-import { FONT_CSP, FONT_LINKS, SITE_CSS, icon } from "./ui.kit.js";
+import { FONT_CSP, FONT_LINKS, FOOTER_NOTICE, SITE_CSS, icon } from "./ui.kit.js";
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -150,9 +150,12 @@ ${AUTH_CSS}
   </section>
 
 </div>
-<footer class="ft"><div class="wrap foot">
-  <span>© ${year} ${s}. All rights reserved.</span>
-  <nav><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/refund-policy">Refunds</a>${bot ? `<a href="https://t.me/${bot}">Telegram</a>` : ""}</nav>
+<footer class="ft"><div class="wrap">
+  <p class="fnote">${icon("shield")}<span>${FOOTER_NOTICE}</span></p>
+  <div class="foot">
+    <span>© ${year} ${s}. All rights reserved.</span>
+    <nav><a href="/about">About</a><a href="/contact">Contact</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/refund-policy">Refunds</a>${bot ? `<a href="https://t.me/${bot}">Telegram</a>` : ""}</nav>
+  </div>
 </div></footer>
 ${AUTH_SCRIPT}
 </body></html>`;

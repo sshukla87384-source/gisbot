@@ -7,7 +7,7 @@
  * owner should read it and adjust anything that doesn't match how the shop
  * actually works (it is not legal advice).
  */
-import { FONT_CSP, FONT_LINKS, SITE_CSS, icon } from "./ui.kit.js";
+import { FONT_CSP, FONT_LINKS, FOOTER_NOTICE, SITE_CSS, icon } from "./ui.kit.js";
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
@@ -67,7 +67,7 @@ ${FONT_LINKS}
 <nav class="sub-nav" aria-label="Pages">${nav}</nav>
 <main class="doc"><h1>${esc(title)}</h1><div class="upd">Last updated: ${esc(c.updated)}</div>${body}</main>
 </div>
-<footer class="ft"><div class="wrap foot"><span>© ${new Date().getFullYear()} ${s}. All rights reserved.</span><nav><a href="/">Home</a><a href="/re-sellers">Business store</a><a href="/api/v1/developer">API</a><a href="${esc(c.customerSite)}" rel="noopener">${custHost}</a></nav></div></footer>
+<footer class="ft"><div class="wrap"><p class="fnote">${icon("shield")}<span>${FOOTER_NOTICE}</span></p><div class="foot"><span>© ${new Date().getFullYear()} ${s}. All rights reserved.</span><nav><a href="/">Home</a><a href="/re-sellers">Business store</a><a href="/api/v1/developer">API</a><a href="${esc(c.customerSite)}" rel="noopener">${custHost}</a></nav></div></div></footer>
 </body></html>`;
 }
 
@@ -166,7 +166,7 @@ ${bot ? `<div class="cta"><a class="btn" href="https://t.me/${bot}">Message us o
 <h2>2. Your account</h2>
 <p>You are responsible for keeping your Telegram, email and API key secure. Keep your API key private — anyone with it can place orders from your wallet. You must be 18 or older.</p>
 <h2>3. Prices and payment</h2>
-<p>Prices are shown before you pay and may change at any time; a confirmed order keeps the price you paid. Payments are made from your wallet, topped up by UPI, cryptocurrency or Binance Pay. A top-up is credited once the payment is verified.</p>
+<p>Prices are shown before you pay and may change at any time; a confirmed order keeps the price you paid. You can pay for an order directly by UPI, cryptocurrency or Binance Pay, or from your wallet. A UPI payment may be shown with a few extra paise (for example ₹61.14 for a ₹61 order) so that it is recognised automatically; pay exactly the amount shown. An order is delivered, and a wallet top-up is credited, once the payment is verified.</p>
 <h2>4. Delivery</h2>
 <p>Automatic items are delivered instantly after payment. Some items are prepared manually and arrive later; the product page says which. Your delivered items stay available in <b>My Orders</b>.</p>
 <h2>5. Warranty and replacements</h2>

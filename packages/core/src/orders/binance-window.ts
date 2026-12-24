@@ -34,3 +34,21 @@ export const UPI_SESSION_MIN = 5;
  * grace costs nothing in safety — a human still confirms the money arrived.
  */
 export const UPI_UTR_GRACE_MIN = 10;
+
+/**
+ * Website UPI payments ("direct"): the customer pays a unique amount (₹61 →
+ * ₹61.14) and the credit read from the merchant account settles it — there
+ * is no UTR to paste. The window is longer than the bot's because it has to
+ * outlast scanning a QR plus the merchant feed catching up, not a human typing.
+ */
+export const UPI_WEB_SESSION_MIN = 15;
+
+/** Redis prefix of the unique amounts open website UPI payments are waiting for. */
+export const UPI_INTENT_PREFIX = "upiint:";
+
+/**
+ * A unique amount stays with the payment it was given to for this long — well
+ * past its payment window. Somebody who pays an old QR late must never be
+ * mistaken for a newer customer who happened to be given the same paise.
+ */
+export const UPI_AMOUNT_HOLD_MIN = 120;
