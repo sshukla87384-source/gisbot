@@ -6,10 +6,11 @@
  * does not split visitors into "customers" and "resellers".
  */
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+import { AUTH_CSS, AUTH_SCRIPT, authWidget } from "./auth.widget.js";
 
-export const LANDING_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+export const LANDING_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-export function landingPage(store: string, botUsername: string | null, customerSite: string): string {
+export function landingPage(store: string, botUsername: string | null, customerSite: string, auth: { google: boolean; email: boolean } = { google: false, email: true }): string {
   const s = esc(store);
   const cust = esc(customerSite);
   const bot = botUsername ? esc(botUsername.replace(/^@/, "")) : null;
@@ -74,14 +75,20 @@ h1 span{background:linear-gradient(90deg,#c4b5fd,#67e8f9 55%,#f9a8d4);-webkit-ba
 .final h2{font-size:32px}.final p{color:var(--mut);margin:10px 0 22px}
 footer{border-top:1px solid var(--line);padding:24px 0 36px;color:var(--mut);font-size:13px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
 footer a:hover{color:var(--txt)}
-@media (max-width:860px){.hero{grid-template-columns:1fr;padding-top:28px}.stack{height:470px;margin-top:10px}.nav a:not(.login){display:none}.biz{grid-template-columns:1fr}}
+.join{display:grid;grid-template-columns:1fr 1.15fr;gap:28px;align-items:start;margin-top:26px}
+.join .perks{display:grid;gap:12px}
+.join .perks div{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.join .perks b{display:block;font-size:16px}.join .perks span{color:var(--mut);font-size:14px}
+.nav a.signup{background:linear-gradient(135deg,var(--a),var(--b));color:#fff;padding:8px 14px;border-radius:10px}
+${AUTH_CSS}
+@media (max-width:860px){.join{grid-template-columns:1fr}.hero{grid-template-columns:1fr;padding-top:28px}.stack{height:470px;margin-top:10px}.nav a:not(.login):not(.signup){display:none}.biz{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.btn{transition:none}.btn:hover{transform:none}}
 </style></head>
 <body>
 <div class="wrap">
   <header>
     <a class="logo" href="/"><i>💎</i>${s}</a>
-    <nav class="nav"><a href="#how">How it works</a><a href="#why">Why us</a><a href="/contact">Contact</a><a class="login" href="/re-sellers#account">Log in</a></nav>
+    <nav class="nav"><a href="#how">How it works</a><a href="#why">Why us</a><a href="/contact">Contact</a><a class="login" href="/login">Log in</a><a class="signup" href="/signup">Sign up</a></nav>
   </header>
 
   <section class="hero">
@@ -123,15 +130,17 @@ footer a:hover{color:var(--txt)}
   </section>
 
   <section class="sec" id="business">
-    <div class="biz">
-      <div>
-        <h3>🤝 Buying in bulk or for your own shop?</h3>
-        <p>Business accounts get volume pricing, a USD/INR wallet and an API to plug our catalogue into your own store or bot.</p>
+    <h2>🤝 Open a business account</h2>
+    <p class="sub">Buying in bulk or for your own shop? Sign up below — volume pricing, a USD/INR wallet and an API for your store or bot.</p>
+    <div class="join">
+      <div class="perks">
+        <div><b>💸 Volume pricing</b><span>Better prices on every product, live stock and instant delivery.</span></div>
+        <div><b>👛 One wallet</b><span>Top up with UPI, crypto or Binance Pay — buy in one tap.</span></div>
+        <div><b>🔌 Developer API</b><span>Plug our catalogue into your own website or Telegram bot. <a href="/api/v1/developer" style="color:#a5b4fc">API docs →</a></span></div>
+        <div><b>✅ Quick review</b><span>Our team checks new accounts, usually the same day. Have an invite code? You're in instantly.</span></div>
+        <div><b>🛒 Already have an account?</b><span><a href="/login" style="color:#a5b4fc">Log in</a> or open the <a href="/re-sellers" style="color:#a5b4fc">business store →</a></span></div>
       </div>
-      <div class="links">
-        <a class="btn s" href="/re-sellers">Business store →</a>
-        <a class="btn s" href="/api/v1/developer">API docs</a>
-      </div>
+      ${authWidget("signup", { bot: botUsername, google: auth.google, email: auth.email })}
     </div>
   </section>
 
@@ -146,5 +155,6 @@ footer a:hover{color:var(--txt)}
     <span><a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/refund-policy">Refunds</a>${bot ? ` · <a href="https://t.me/${bot}">Telegram</a>` : ""}</span>
   </footer>
 </div>
+${AUTH_SCRIPT}
 </body></html>`;
 }

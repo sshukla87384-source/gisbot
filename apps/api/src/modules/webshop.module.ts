@@ -1,4 +1,5 @@
 import { LANDING_CSP, landingPage } from "./landing.page.js";
+import { authPage } from "./auth.widget.js";
 import { INFO_CSP, INFO_SLUGS, infoPage, robotsTxt, sitemapXml, type InfoSlug } from "./info.pages.js";
 import {
   availableCryptoNetworks,
@@ -207,7 +208,19 @@ export class WebShopController {
   @Header("Cache-Control", "public, max-age=300")
   async landing(): Promise<string> {
     const customer = (process.env.CUSTOMER_SITE_URL ?? "https://getitsasta.com").trim();
-    return landingPage(loadConfig().STORE_NAME, await botUsername(), /^https:\/\//i.test(customer) ? customer : "https://getitsasta.com");
+    return landingPage(loadConfig().STORE_NAME, await botUsername(), /^https:\/\//i.test(customer) ? customer : "https://getitsasta.com",
+      { google: googleLoginAvailable(), email: emailLoginAvailable() });
+  }
+
+  /** /login and /signup on the shop domain (email code; sign-up also sends the business application). */
+  @Get("auth-page/:mode")
+  @SkipEnvelope()
+  @Header("Content-Type", "text/html; charset=utf-8")
+  @Header("Content-Security-Policy", LANDING_CSP)
+  @Header("Cache-Control", "no-store")
+  async authPage(@Param("mode") mode: string): Promise<string> {
+    if (mode !== "login" && mode !== "signup") throw new ApiError(404, "NOT_FOUND", "Page not found.");
+    return authPage(mode, loadConfig().STORE_NAME, { bot: await botUsername(), google: googleLoginAvailable(), email: emailLoginAvailable() });
   }
 
   /** About / Contact / Privacy / Terms / Refund pages (served at /<slug> on the shop domain). */

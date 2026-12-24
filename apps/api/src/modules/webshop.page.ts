@@ -833,7 +833,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     cfg = c;
     // Telegram is optional: its buttons appear only when a bot is set up.
     if (c.bot) { $("heroTg").href = "https://t.me/" + c.bot; $("heroTg").style.display = ""; $("ftTg").href = "https://t.me/" + c.bot; $("ftTg").style.display = ""; }
-  }).catch(function(){}).then(loadMe).then(loadCatalog);
+  }).catch(function(){}).then(loadMe).then(function(){ if (location.hash === "#login" && !me) needLogin(); }).then(loadCatalog);
   if (location.hash && /^#(orders|wallet|account)$/.test(location.hash)) setTimeout(function(){ go(location.hash.slice(1)); }, 300);
   document.title = STORE + " — Digital store";
 })();
