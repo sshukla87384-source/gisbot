@@ -60,7 +60,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 34px;color:var(--mut);fon
 <div class="wrap">
   <header>
     <div class="logo"><i>💎</i>${s}</div>
-    <span class="tag">Reseller Portal</span>
+    <div style="display:flex;gap:8px;align-items:center"><span class="tag">Reseller Portal</span><a class="btn s" style="margin:0;padding:8px 14px;font-size:14px" href="/re-sellers#account">👤 Log in / Dashboard</a></div>
   </header>
   <section class="hero">
     <h1>Wholesale digital products,<br/><span>delivered instantly.</span></h1>
@@ -76,7 +76,7 @@ footer{border-top:1px solid var(--line);padding:22px 0 34px;color:var(--mut);fon
     <div><h3>🛍 Not a reseller?</h3><p>Shopping for your own subscription? Our customer store has the best retail prices and offers.</p></div>
     <a class="btn c" href="${cust}" rel="noopener">Shop at ${custHost} →</a>
   </section>
-  <footer><span>© ${new Date().getFullYear()} ${s}</span><span>Resellers: <a href="/re-sellers">store</a> · <a href="/api/v1/developer">API</a>${bot ? ` · <a href="https://t.me/${bot}">bot</a>` : ""}  ·  Customers: <a href="${cust}">${custHost}</a></span></footer>
+  <footer><span>© ${new Date().getFullYear()} ${s}</span><span><a href="/about">About</a> · <a href="/contact">Contact</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="/refund-policy">Refunds</a></span><span>Resellers: <a href="/re-sellers">store</a> · <a href="/api/v1/developer">API</a>${bot ? ` · <a href="https://t.me/${bot}">bot</a>` : ""}  ·  Customers: <a href="${cust}">${custHost}</a></span></footer>
 </div>
 </body></html>`;
 }

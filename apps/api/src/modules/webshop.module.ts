@@ -1,4 +1,5 @@
 import { LANDING_CSP, landingPage } from "./landing.page.js";
+import { INFO_CSP, INFO_SLUGS, infoPage, robotsTxt, sitemapXml, type InfoSlug } from "./info.pages.js";
 import {
   availableCryptoNetworks,
   buildMiniAppCatalog,
@@ -34,11 +35,25 @@ import {
   getGoogleCreds,
   takeBotLogin,
   type TelegramLogin,
+  getPaymentRails,
+  getUpiAutoPolicy,
+  getInrPerUsdt,
+  hasUpiUtrBeenUsed,
+  markUpiUtrPending,
+  stashUpiTopupClaim,
+  settleUpiTopup,
+  enqueueAdminAlert,
+  getWallet,
+  listApiKeysByOwner,
+  regenerateApiKeyForOwner,
+  revokeAllApiKeysForOwner,
+  developerApiBase,
+  enqueueTelegramMessage,
 } from "@gis/core";
 import { loadConfig } from "@gis/config";
 import { isCoreError } from "@gis/shared";
 import { prisma, type Currency } from "@gis/database";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { Body, Controller, Get, Header, Module, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { z } from "zod";
@@ -98,6 +113,42 @@ const buyBody = z.object({
 });
 const emailBody = z.object({ email: z.string().min(3).max(254) });
 const codeBody = z.object({ email: z.string().min(3).max(254), code: z.string().regex(/^\d{6}$/), ref: z.string().max(40).optional() });
+const contactBody = z.object({ name: z.string().max(80).optional(), email: z.string().email().max(120), message: z.string().min(3).max(2000) });
+const shopDomainEnv = (): string | null => {
+  const d = (process.env.SHOP_DOMAIN ?? "").trim().replace(/^https?:\/\//i, "").replace(/[/?#].*$/, "").toLowerCase();
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : null;
+};
+const customerSite = (): string => {
+  const c = (process.env.CUSTOMER_SITE_URL ?? "https://getitsasta.com").trim();
+  return /^https:\/\//i.test(c) ? c : "https://getitsasta.com";
+};
+const upiAmountBody = z.object({ amount: z.number().positive().max(1_000_000) });
+const upiUtrBody = z.object({ utr: z.string().min(6).max(64) });
+const escH = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+/** UPI for the website: on when the rail is on and the shop has a UPI ID. */
+async function upiWebInfo(): Promise<{ enabled: boolean; maxInr: number | null }> {
+  const cfg = loadConfig();
+  if (!cfg.UPI_ID?.trim()) return { enabled: false, maxInr: null };
+  const [rails, pol] = await Promise.all([getPaymentRails().catch(() => null), getUpiAutoPolicy().catch(() => null)]);
+  if (rails && !rails.upiEnabled) return { enabled: false, maxInr: null };
+  const caps = [pol?.maxMinor ?? 0, rails?.upiMaxMinor ?? 0].filter((n) => n > 0);
+  return { enabled: true, maxInr: caps.length ? Math.min(...caps) / 100 : null };
+}
+
+/** The QR picture comes from the bot (it has the QR library). Null when it can't. */
+async function upiQr(uri: string): Promise<string | null> {
+  try {
+    const key = createHash("sha256").update(`qr|${loadConfig().BOT_TOKEN}`).digest("hex");
+    const r = await fetch(`${(process.env.BOT_INTERNAL_URL ?? "http://bot:8081").replace(/\/+$/, "")}/internal/qr`, {
+      method: "POST", headers: { "content-type": "application/json", "x-qr-key": key }, body: JSON.stringify({ text: uri }), signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { png?: string };
+    return typeof j.png === "string" && j.png.startsWith("data:image/png;base64,") ? j.png : null;
+  } catch { return null; }
+}
+
 const topupBody = z.object({ amount: z.number().positive().max(100_000), network: z.string().min(2).max(32) });
 
 async function botUsername(): Promise<string | null> {
@@ -144,6 +195,53 @@ export class WebShopController {
     return landingPage(loadConfig().STORE_NAME, await botUsername(), /^https:\/\//i.test(customer) ? customer : "https://getitsasta.com");
   }
 
+  /** About / Contact / Privacy / Terms / Refund pages (served at /<slug> on the shop domain). */
+  @Get("page/:slug")
+  @SkipEnvelope()
+  @Header("Content-Type", "text/html; charset=utf-8")
+  @Header("Content-Security-Policy", INFO_CSP)
+  @Header("Cache-Control", "public, max-age=600")
+  async infoPage(@Param("slug") slug: string): Promise<string> {
+    if (!(INFO_SLUGS as readonly string[]).includes(slug)) throw new ApiError(404, "NOT_FOUND", "Page not found.");
+    return infoPage(slug as InfoSlug, {
+      store: loadConfig().STORE_NAME, bot: await botUsername(), customerSite: customerSite(), domain: shopDomainEnv(),
+      updated: "24 December 2026",
+    });
+  }
+
+  @Get("sitemap.xml")
+  @SkipEnvelope()
+  @Header("Content-Type", "application/xml; charset=utf-8")
+  @Header("Cache-Control", "public, max-age=3600")
+  sitemap(): string {
+    return sitemapXml(shopDomainEnv() ?? "localhost");
+  }
+
+  @Get("robots.txt")
+  @SkipEnvelope()
+  @Header("Content-Type", "text/plain; charset=utf-8")
+  @Header("Cache-Control", "public, max-age=3600")
+  robots(): string {
+    return robotsTxt(shopDomainEnv() ?? "localhost");
+  }
+
+  /** Contact form → the owner's Telegram (no mailbox needed). */
+  @Post("contact")
+  async contact(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    await limit(`contact:${req.ip}`, 3, 3600);
+    const b = contactBody.safeParse(body);
+    if (!b.success) throw new ApiError(400, "VALIDATION", "Please enter a valid email and a message.");
+    await enqueueAdminAlert([
+      "📨 <b>Website contact form</b>",
+      `👤 ${escH(b.data.name?.trim() || "—")} · ✉️ <code>${escH(b.data.email)}</code>`,
+      `🌐 IP ${escH(String(req.ip ?? "?"))}`,
+      "",
+      escH(b.data.message.trim()),
+    ].join("\n"));
+    return { ok: true };
+  }
+
   @Get("config")
   async config() {
     const [bot, nets, site] = await Promise.all([botUsername(), availableCryptoNetworks().catch(() => []), getShopWebsiteLink().catch(() => null)]);
@@ -155,6 +253,7 @@ export class WebShopController {
       emailLogin: emailLoginAvailable(),
       googleLogin: googleLoginAvailable(),
       networks: nets.map((n) => ({ code: n.code, label: n.label, asset: n.asset, chain: n.chain, emoji: n.emoji })),
+      upi: await upiWebInfo(),
     };
   }
 
@@ -490,6 +589,111 @@ export class WebShopController {
       if (isCoreError(e)) throw new ApiError(400, e.code, e.message);
       throw e;
     }
+  }
+
+  /** 🔑 The customer's developer API key (status only — the secret is never shown again). */
+  @Get("apikey")
+  async apiKey(@Req() req: ApiRequest) {
+    const user = await this.who(req);
+    const keys = await listApiKeysByOwner(user.id);
+    const k = keys.find((x) => !x.revokedAt);
+    return { base: developerApiBase(), key: k ? { prefix: k.prefix, createdAt: k.createdAt, calls: k.callCount } : null };
+  }
+
+  /** 🔑 Generate (or regenerate) the key — shown ONCE; older keys stop at once. */
+  @Post("apikey/generate")
+  async apiKeyGenerate(@Req() req: ApiRequest) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await limit(`apikey:${user.id}`, 5, 3600);
+    const created = await regenerateApiKeyForOwner(user.id, "web key");
+    // Security notice in Telegram too, so a key made by someone else is noticed.
+    if (user.telegramId) await enqueueTelegramMessage(user.telegramId, `🔑 <b>A new API key was generated</b> on the website for your account (<code>${escH(created.prefix)}…</code>). Your previous key no longer works.\n\nNot you? Open 🧑‍💻 Developer API → 🗑 Revoke Key, and contact support.`).catch(() => undefined);
+    return { apiKey: created.apiKey, prefix: created.prefix, base: developerApiBase() };
+  }
+
+  @Post("apikey/revoke")
+  async apiKeyRevoke(@Req() req: ApiRequest) {
+    this.csrf(req);
+    const user = await this.who(req);
+    const n = await revokeAllApiKeysForOwner(user.id);
+    return { revoked: n };
+  }
+
+  /** 🇮🇳 UPI top-up, step 1: amount in ₹ → QR + UPI ID (same as the bot). */
+  @Post("topup/upi")
+  async upiStart(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await limit(`upi:${user.id}`, 10, 600);
+    const info = await upiWebInfo();
+    if (!info.enabled) throw new ApiError(400, "UPI_OFF", "UPI is not available right now — please use crypto.");
+    const b = upiAmountBody.safeParse(body);
+    if (!b.success) throw new ApiError(400, "VALIDATION", "Enter an amount in ₹, e.g. 500.");
+    const minor = Math.round(b.data.amount * 100);
+    if (minor < 100) throw new ApiError(400, "VALIDATION", "The minimum UPI top-up is ₹1.");
+    if (info.maxInr && minor > info.maxInr * 100) throw new ApiError(400, "UPI_MAX", `The maximum per UPI top-up is ₹${info.maxInr.toFixed(0)} — add the rest in a second top-up, or use crypto.`);
+    const cfg = loadConfig();
+    const upiId = (cfg.UPI_ID ?? "").trim();
+    const payee = cfg.UPI_PAYEE_NAME || cfg.STORE_NAME;
+    const rupees = (minor / 100).toFixed(2);
+    const uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`WALLET-${user.id.slice(-6)}`)}`;
+    const [rate, wallet, qr, pol] = await Promise.all([getInrPerUsdt(), getWallet(user.id).catch(() => null), upiQr(uri), getUpiAutoPolicy().catch(() => null)]);
+    await getRedis().set(`webupi:${user.id}`, JSON.stringify({ minor, at: Date.now() }), "EX", 3600);
+    const inrWallet = wallet?.currency === "INR";
+    return {
+      upiId, payee, rupees, uri, qr,
+      credit: inrWallet ? `₹${rupees}` : `$${(Math.max(1, Math.round(minor / rate)) / 100).toFixed(2)}`,
+      rate: inrWallet ? null : rate,
+      auto: Boolean(pol?.enabled),
+    };
+  }
+
+  /** 🇮🇳 UPI top-up, step 2: the 12-digit UTR → auto-verified, or sent to the team (same as the bot). */
+  @Post("topup/upi/utr")
+  async upiUtr(@Req() req: ApiRequest, @Body() body: unknown) {
+    this.csrf(req);
+    const user = await this.who(req);
+    await limit(`upiutr:${user.id}`, 10, 600);
+    const b = upiUtrBody.safeParse(body);
+    const digits = b.success ? b.data.utr.replace(/\D/g, "") : "";
+    if (digits.length !== 12) throw new ApiError(400, "BAD_UTR", "Paste the 12-digit UTR from your UPI receipt (digits only).");
+    const raw = await getRedis().get(`webupi:${user.id}`);
+    const pend = raw ? (JSON.parse(raw) as { minor: number; at: number }) : null;
+    if (!pend || !(pend.minor > 0)) throw new ApiError(400, "NO_TOPUP", "That top-up expired — start a new one.");
+    if (await hasUpiUtrBeenUsed(digits)) throw new ApiError(409, "UTR_USED", "That UTR has already been submitted. Each UPI payment can be credited once — if you paid again, send the UTR of the new payment.");
+    await markUpiUtrPending(digits);
+    const rate = await getInrPerUsdt();
+    const usdMinor = Math.max(1, Math.round(pend.minor / rate));
+    const claim = { userId: user.id, inrMinor: pend.minor, usdMinor, utr: digits, at: pend.at };
+    const claimId = await stashUpiTopupClaim(claim);
+    await getRedis().del(`webupi:${user.id}`);
+    const auto = await settleUpiTopup(claimId, claim).catch(() => ({ ok: false as const, reason: "ERROR" }));
+    if (auto.ok) return { status: "credited", credited: `${auto.currency === "INR" ? "₹" : "$"}${(auto.creditMinor / 100).toFixed(2)}` };
+    const wallet = await getWallet(user.id).catch(() => null);
+    const creditLabel = wallet?.currency === "INR" ? `₹${(pend.minor / 100).toFixed(2)}` : `$${(usdMinor / 100).toFixed(2)}`;
+    const who = user.email ?? (user.telegramId ? `Telegram ${user.telegramId}` : null) ?? user.firstName ?? "customer";
+    const note = auto.reason === "AMOUNT_MISMATCH" ? "⚠️ Auto-check: the amount in BharatPe doesn't match."
+      : auto.reason === "CREDIT_USED" ? "⚠️ Auto-check: that UTR already settled something else."
+      : auto.reason === "CREDIT_TOO_OLD" ? "⚠️ Auto-check: that payment is older than this top-up."
+      : auto.reason === "UNVERIFIED" ? "🔄 Auto-check: not in BharatPe yet — keeps checking every 2 min." : "";
+    await enqueueAdminAlert(
+      [
+        "🇮🇳 <b>UPI wallet top-up to verify</b> <i>(website)</i>",
+        `👤 ${escH(String(who))}`,
+        `💵 Paid: <b>₹${(pend.minor / 100).toFixed(2)}</b>`,
+        `💰 Credit: <b>${creditLabel}</b>${wallet?.currency === "INR" ? " <i>(INR wallet)</i>" : `  <i>(${rate} INR = 1 USD)</i>`}`,
+        `🧾 UTR: <code>${digits}</code>`,
+        ...(note ? [note] : []),
+        "",
+        `Check the UTR in your UPI app, then approve to credit their wallet.`,
+      ].join("\n"),
+      [
+        { text: `✅ Approve — credit ${creditLabel}`, callbackData: `adm:wdok:${claimId}`, style: "success" },
+        { text: "❌ Reject", callbackData: `adm:wdno:${claimId}`, style: "danger" },
+      ],
+    ).catch(() => undefined);
+    return { status: auto.reason === "UNVERIFIED" ? "checking" : "review", credit: creditLabel };
   }
 
   @Get("topup/:id")

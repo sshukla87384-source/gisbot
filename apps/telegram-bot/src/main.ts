@@ -6,6 +6,8 @@ import { webhookCallback } from "grammy";
 import { createBot } from "./bot.js";
 import { setDynamicEmojis } from "./emoji.js";
 import { consoleKeyOk, runAdminConsole } from "./console.js";
+import { createHash as qrHash, timingSafeEqual as qrEq } from "node:crypto";
+import QRCode from "qrcode";
 import { installLogRedaction } from "@gis/shared";
 
 // Scrub secrets (tokens, keys, decrypted values) from every log line before anything else runs.
@@ -79,6 +81,25 @@ async function main(): Promise<void> {
             });
             res.writeHead(200, { "content-type": "application/json" });
             res.end(JSON.stringify(r));
+          })().catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } });
+        });
+        return;
+      }
+      // 🇮🇳 UPI QR for the website (the QR library lives here) — private network + key only.
+      if (req.method === "POST" && req.url === "/internal/qr") {
+        const want = Buffer.from(qrHash("sha256").update(`qr|${config.BOT_TOKEN}`).digest("hex"));
+        const got = Buffer.from(String(req.headers["x-qr-key"] ?? ""));
+        if (got.length !== want.length || !qrEq(got, want)) { res.writeHead(403); res.end(); return; }
+        let body = "";
+        req.setEncoding("utf8");
+        req.on("data", (c: string) => { body += c; if (body.length > 4096) req.destroy(); });
+        req.on("end", () => {
+          void (async () => {
+            const text = String((JSON.parse(body) as { text?: string }).text ?? "");
+            if (!/^upi:\/\/pay\?/.test(text) || text.length > 1024) { res.writeHead(400); res.end(); return; }
+            const png = await QRCode.toBuffer(text, { width: 512, margin: 2, color: { dark: "#000000", light: "#FFFFFF" } });
+            res.writeHead(200, { "content-type": "application/json" });
+            res.end(JSON.stringify({ png: `data:image/png;base64,${png.toString("base64")}` }));
           })().catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } });
         });
         return;

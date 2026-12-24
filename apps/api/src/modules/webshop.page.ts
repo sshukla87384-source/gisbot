@@ -226,7 +226,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
       <div class="rail-t"><h2>How it works</h2></div>
       <div class="how">
         <div><em>1</em><b>Create your account</b><p>Google, an email code or Telegram — no password to remember.</p></div>
-        <div><em>2</em><b>Add balance</b><p>Top up your wallet with crypto (USDT and more) in a minute.</p></div>
+        <div><em>2</em><b>Add balance</b><p>Top up your wallet with UPI or crypto (USDT and more) in a minute.</p></div>
         <div><em>3</em><b>Buy &amp; get it instantly</b><p>Keys and accounts appear right away, with copy buttons and a .txt download.</p></div>
       </div>
       <div class="rail-t"><h2>Questions</h2></div>
@@ -243,10 +243,11 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
   <section class="page" id="p-wallet"></section>
   <section class="page" id="p-account"></section>
   <footer><div class="foot">
-    <div><h4>${esc(store)}</h4><div>Premium digital products — accounts, keys and subscriptions, delivered instantly with warranty.</div><div class="pays" style="margin-top:10px"><span>💰 Wallet</span><span>🪙 USDT</span><span>₿ Crypto</span></div></div>
+    <div><h4>${esc(store)}</h4><div>Premium digital products — accounts, keys and subscriptions, delivered instantly with warranty.</div><div class="pays" style="margin-top:10px"><span>💰 Wallet</span><span>🇮🇳 UPI</span><span>🪙 USDT</span><span>₿ Crypto</span></div></div>
     <div><h4>Shop</h4><a data-go="shop">All products</a><a data-go="orders">My orders</a><a data-go="wallet">Wallet</a></div>
     <div><h4>Account</h4><a data-go="account">My account</a><a id="ftLogin">Log in / Sign up</a></div>
-    <div><h4>Help</h4><a data-go="support">Support</a><a id="ftTg" target="_blank" rel="noopener" style="display:none">Telegram bot</a></div>
+    <div><h4>Help</h4><a data-go="support">Support</a><a id="ftTg" target="_blank" rel="noopener" style="display:none">Telegram bot</a><a href="/contact">Contact us</a><a href="/api/v1/developer">Developer API</a></div>
+    <div><h4>Company</h4><a href="/about">About us</a><a href="/privacy">Privacy policy</a><a href="/terms">Terms of service</a><a href="/refund-policy">Refund policy</a></div>
   </div><div style="margin-top:18px">© ${esc(store)} · Digital goods are delivered instantly after payment.</div></footer>
 </main>
 
@@ -544,7 +545,7 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
       h += '<div class="qty"><button id="qm">−</button><input id="qi" inputmode="numeric" value="' + cur.qty + '"><button id="qp">+</button><span class="sub">' + (v.stock == null ? "Any quantity" : v.stock + " available") + '</span></div>'
         + '<div class="total"><span>Total</span><b>' + money(total, p.currency) + '</b></div>'
         + '<button class="btn ok block" id="buy">⚡ Buy now — ' + money(total, p.currency) + '</button>'
-        + '<div class="sub" style="margin-top:10px;text-align:center">Paid from your wallet · not enough? Top up with crypto in one step.' + (cfg.bot && p.slug ? ' Prefer UPI / Binance? <a target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=p_' + esc(p.slug) + '">Buy in Telegram</a>' : "") + '</div>';
+        + '<div class="sub" style="margin-top:10px;text-align:center">Paid from your wallet · not enough? Top up with UPI or crypto in one step.' + (cfg.bot && p.slug ? ' Prefer Binance? <a target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=p_' + esc(p.slug) + '">Buy in Telegram</a>' : "") + '</div>';
     } else {
       h += '<button class="btn ghost block" disabled>❌ Sold out</button>' + (cfg.bot && p.slug ? '<div class="sub" style="margin-top:10px;text-align:center"><a target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=p_' + esc(p.slug) + '">🔔 Get notified in Telegram</a></div>' : "");
     }
@@ -589,17 +590,63 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
     var mo = $("mbody").querySelector("[data-go]"); if (mo) mo.addEventListener("click", closeModal);
   }
 
-  // ── top up (crypto) ──
+  // ── top up (UPI · crypto) ──
   function topupModal(needMinor, note){
     if (!me) { needLogin(function(){ topupModal(needMinor, note); }); return; }
+    var upiOn = !!(cfg.upi && cfg.upi.enabled), cryOn = cfg.networks.length > 0;
+    if (!upiOn && !cryOn) { openModal("➕ Add balance", '<p>' + (note ? esc(note) + "<br><br>" : "") + 'Top-up is not available on the website right now.</p>' + (cfg.bot ? '<a class="btn block" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=topup">Top up in Telegram</a>' : "")); return; }
+    var method = upiOn && (me.walletCurrency === "INR" || me.currency === "INR" || !cryOn) ? "upi" : (cryOn ? "crypto" : "upi");
+    var draw = function(){
+      var tabs = (upiOn && cryOn) ? '<div class="nets" style="margin-bottom:12px"><div class="net' + (method === "upi" ? " sel" : "") + '" data-m="upi">🇮🇳 UPI</div><div class="net' + (method === "crypto" ? " sel" : "") + '" data-m="crypto">🪙 Crypto</div></div>' : "";
+      openModal("➕ Add balance", (note ? '<p>' + esc(note) + '</p>' : "") + tabs + '<div id="tbody"></div>');
+      Array.prototype.forEach.call(document.querySelectorAll("[data-m]"), function(el){ el.onclick = function(){ method = el.getAttribute("data-m"); draw(); }; });
+      if (method === "upi") upiForm(needMinor); else cryptoForm(needMinor);
+    };
+    draw();
+  }
+  function upiForm(needMinor){
+    var max = cfg.upi && cfg.upi.maxInr;
+    var pre = needMinor && (me.walletCurrency === "INR") ? Math.ceil(needMinor / 100) : "";
+    $("tbody").innerHTML = '<label class="sub">Amount (₹ INR)</label><input class="field" id="ua" inputmode="numeric" placeholder="e.g. 500" value="' + pre + '">'
+      + (max ? '<p class="sub" style="margin:-4px 0 10px">Up to ₹' + Math.floor(max) + ' per top-up.</p>' : "")
+      + '<button class="btn block" id="ugo">Continue</button>'
+      + '<p class="sub" style="text-align:center;margin-top:12px">GPay · PhonePe · Paytm · any UPI app</p>';
+    $("ugo").onclick = function(){
+      var a = Number(String($("ua").value).replace(",", ".")); if (!(a > 0)) { toast("Enter an amount in ₹"); return; }
+      $("ugo").disabled = true; $("ugo").textContent = "⏳ Preparing…";
+      api("topup/upi", { amount: a }).then(upiCard).catch(function(e){ toast(e.message); $("ugo").disabled = false; $("ugo").textContent = "Continue"; });
+    };
+  }
+  function upiCard(r){
+    var h = '<div style="text-align:center">' + (r.qr ? '<img src="' + r.qr + '" alt="UPI QR" style="width:220px;height:220px;border-radius:14px;background:#fff;padding:8px;margin:4px auto 10px;display:block">' : "")
+      + '<p class="sub">Scan in GPay / PhonePe / Paytm — the amount is pre-filled.</p>'
+      + '<a class="btn ghost block" href="' + esc(r.uri) + '" style="margin:10px 0">📱 Open my UPI app</a></div>'
+      + '<div class="kv"><div class="l">Amount</div><div class="v"><code>₹' + esc(r.rupees) + '</code>' + copyBtn(r.rupees) + '</div></div>'
+      + '<div class="kv"><div class="l">UPI ID · ' + esc(r.payee) + '</div><div class="v"><code>' + esc(r.upiId) + '</code>' + copyBtn(r.upiId) + '</div></div>'
+      + '<div class="kv"><div class="l">You get</div><div class="v"><b>' + esc(r.credit) + '</b>' + (r.rate ? ' <span class="sub">(' + r.rate + ' INR = 1 USD)</span>' : "") + '</div></div>'
+      + '<label class="sub" style="margin-top:12px;display:block">After paying, paste the 12-digit <b>UTR</b> from your UPI receipt</label>'
+      + '<input class="field" id="uutr" inputmode="numeric" maxlength="20" placeholder="e.g. 412345678901">'
+      + '<button class="btn ok block" id="usub">Submit payment</button>'
+      + '<p class="sub" style="text-align:center;margin-top:10px">' + (r.auto ? "⚡ Verified automatically from your UTR — usually within a minute." : "🕐 UPI is checked by our team — crediting can take a little while.") + '</p>';
+    openModal("🇮🇳 Pay with UPI", h);
+    $("usub").onclick = function(){
+      var u = String($("uutr").value || "").replace(/[^0-9]/g, "");
+      if (u.length !== 12) { toast("The UTR has 12 digits"); return; }
+      $("usub").disabled = true; $("usub").textContent = "🔎 Verifying…";
+      api("topup/upi/utr", { utr: u }).then(function(x){
+        if (x.status === "credited") { loadMe(); toast("✅ " + x.credited + " added to your wallet"); setTimeout(function(){ closeModal(); if (cur) openProduct(cur.p.id); else go("wallet"); }, 1200); return; }
+        openModal("🧾 Payment submitted", '<p>Thanks! We got your UTR <code>' + esc(u) + '</code>.</p><p>' + (x.status === "checking" ? "🔄 It hasn't reached our bank feed yet — we keep checking automatically and credit <b>" + esc(x.credit) + "</b> the moment it does (usually a few minutes)." : "🧑‍💼 Our team is verifying it now — <b>" + esc(x.credit) + "</b> is credited as soon as it clears.") + '</p><button class="btn block" id="uok">OK</button>');
+        $("uok").onclick = function(){ closeModal(); loadMe(); };
+      }).catch(function(e){ toast(e.message); $("usub").disabled = false; $("usub").textContent = "Submit payment"; });
+    };
+  }
+  function cryptoForm(needMinor){
     var wc = me.currency || currency; // top-ups are quoted in the customer's currency
-    if (!cfg.networks.length) { openModal("➕ Add balance", '<p>' + (note ? esc(note) + "<br><br>" : "") + 'Crypto top-up is not available on the website right now.</p>' + (cfg.bot ? '<a class="btn block" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=topup">Top up in Telegram (UPI · Binance · crypto)</a>' : "")); return; }
     var amt = needMinor ? Math.ceil(needMinor) / 100 : "";
-    var h = (note ? '<p>' + esc(note) + '</p>' : "") + '<label class="sub">Amount (' + wc + ')</label><input class="field" id="ta" inputmode="decimal" placeholder="e.g. 10" value="' + amt + '">'
+    $("tbody").innerHTML = '<label class="sub">Amount (' + wc + ')</label><input class="field" id="ta" inputmode="decimal" placeholder="e.g. 10" value="' + amt + '">'
       + '<label class="sub">Pay with</label><div class="nets">' + cfg.networks.map(function(n, i){ return '<div class="net' + (i === 0 ? " sel" : "") + '" data-n="' + esc(n.code) + '">' + esc((n.emoji || "🪙") + " " + n.label) + '</div>'; }).join("") + '</div>'
       + '<button class="btn block" id="tgo">Continue</button>'
-      + (cfg.bot ? '<p class="sub" style="text-align:center;margin-top:12px">UPI or Binance? <a target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=topup">Top up in Telegram</a> — the balance is the same.</p>' : "");
-    openModal("➕ Add balance", h);
+      + (cfg.bot ? '<p class="sub" style="text-align:center;margin-top:12px">Binance Pay? <a target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=topup">Top up in Telegram</a> — the balance is the same.</p>' : "");
     var net = cfg.networks[0].code;
     Array.prototype.forEach.call(document.querySelectorAll("[data-n]"), function(el){ el.onclick = function(){ net = el.getAttribute("data-n"); Array.prototype.forEach.call(document.querySelectorAll("[data-n]"), function(x){ x.classList.toggle("sel", x === el); }); }; });
     $("tgo").onclick = function(){
@@ -670,8 +717,8 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
   // ── account ──
   function loadAccount(){
     var el = $("p-account"); if (!me) { gate(el, "Your account"); return; }
-    Promise.all([api("me"), api("referral").catch(function(){ return null; })]).then(function(a){
-      var u = a[0], r = a[1];
+    Promise.all([api("me"), api("referral").catch(function(){ return null; }), api("apikey").catch(function(){ return null; })]).then(function(a){
+      var u = a[0], r = a[1], k = a[2];
       var h = '<div class="panel"><h3>👤 ' + esc(u.firstName || "My account") + (u.handle ? ' <span class="sub">@' + esc(u.handle) + '</span>' : "") + '</h3>'
         + '<div class="row"><span>💰 Wallet</span><b>' + money(u.balanceMinor, u.walletCurrency) + '</b></div><div class="row"><span>📦 Orders</span><b>' + u.orders + '</b></div>'
         + (u.tier ? '<div class="row"><span>🏆 Tier</span><b>' + esc(u.tier.name) + '</b></div>' + (u.tier.next ? '<div class="sub">' + money(u.tier.next.toNextMinor, u.tier.next.currency) + ' more to reach ' + esc(u.tier.next.name) + '</div><div style="height:8px;background:var(--card2);border-radius:99px;margin:8px 0"><div style="height:8px;border-radius:99px;width:' + (u.tier.progressPct || 0) + '%;background:linear-gradient(90deg,var(--acc),var(--acc2))"></div></div>' : "") : "")
@@ -683,10 +730,35 @@ header.top{background:rgba(6,6,12,.55);backdrop-filter:blur(18px) saturate(160%)
           + '<div class="row"><span>👥 Invited</span><b>' + r.invited + '</b></div><div class="row"><span>🛒 Bought</span><b>' + r.purchased + '</b></div><div class="row"><span>💵 Earned</span><b>' + money(r.earnedMinor, r.currency) + '</b></div>'
           + (r.held && r.held.readyMinor > 0 ? '<button class="btn ok block" id="rc">Claim ' + money(r.held.readyMinor, r.held.currency) + '</button>' : "") + '</div>';
       }
+      if (k) {
+        h += '<div class="panel"><h3>🔑 Developer API</h3><p class="sub">Sell our catalogue from your own shop, panel or bot. Orders are paid from this wallet.</p>'
+          + '<div class="kv"><div class="l">Base URL</div><div class="v"><code>' + esc(k.base) + '</code>' + copyBtn(k.base) + '</div></div>'
+          + (k.key ? '<div class="row"><span>Your key</span><b><code>' + esc(k.key.prefix) + '…</code></b></div><div class="row"><span>Created</span><b>' + new Date(k.key.createdAt).toLocaleDateString() + '</b></div><div class="row"><span>Calls</span><b>' + k.key.calls + '</b></div>' : '<p class="sub">You don\u2019t have a key yet.</p>')
+          + '<button class="btn block" id="akGen" style="margin-top:8px">' + (k.key ? "🔄 Regenerate key" : "🔑 Generate API key") + '</button>'
+          + (k.key ? '<button class="btn ghost block" id="akRev" style="margin-top:8px">🗑 Revoke key</button>' : "")
+          + '<a class="btn ghost block" style="text-align:center;margin-top:8px" target="_blank" rel="noopener" href="' + esc(k.base) + '">📖 API documentation</a></div>';
+      }
       h += '<div class="panel"><h3>⚙️ Settings</h3><div class="row"><span>Currency</span><b>' + esc(u.currency) + '</b></div><div class="row"><span>✈️ Telegram</span>' + (u.telegramId ? '<b>Linked' + (u.handle ? ' · @' + esc(u.handle) : "") + '</b>' : (cfg.bot ? '<button class="btn ghost" id="lnTg" style="padding:8px 12px">🔗 Link Telegram</button>' : '<span class="sub">—</span>')) + '</div>'
         + '<div class="row"><span>✉️ Email</span>' + (u.email ? '<b>' + esc(u.email) + '</b>' : ((cfg.googleLogin ? '<button class="btn ghost" id="lnG" style="padding:8px 12px">🔗 Link Google</button> ' : "") + (cfg.emailLogin ? '<button class="btn ghost" id="lnMail" style="padding:8px 12px">➕ Add email</button>' : "") || '<span class="sub">—</span>')) + '</div>'
         + (cfg.bot ? '<a class="btn ghost block" style="text-align:center;margin:10px 0" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '">✈️ Open the bot</a>' : "") + '<button class="btn ghost block" id="lo">🚪 Log out</button></div>';
       el.innerHTML = h;
+      var showKey = function(x){
+        openModal("🔑 Your API key", '<p><b>Copy it now</b> — for your safety it is shown only once. Any older key has stopped working.</p>'
+          + '<div class="kv"><div class="l">API key</div><div class="v"><code style="word-break:break-all">' + esc(x.apiKey) + '</code>' + copyBtn(x.apiKey) + '</div></div>'
+          + '<div class="kv"><div class="l">Send it as</div><div class="v"><code>X-API-Key: ' + esc(x.prefix) + '…</code></div></div>'
+          + '<p class="sub">Keep it private: anyone with it can order from your wallet.</p><button class="btn block" id="akOk">Done</button>');
+        $("akOk").onclick = function(){ closeModal(); loadAccount(); };
+      };
+      if ($("akGen")) $("akGen").onclick = function(){
+        var go2 = function(){ $("akGen").disabled = true; api("apikey/generate", {}).then(showKey).catch(function(e){ toast(e.message); $("akGen").disabled = false; }); };
+        if (!k || !k.key) { go2(); return; }
+        openModal("🔄 Regenerate key?", '<p>Your current key stops working <b>immediately</b> — update it everywhere you use it.</p><button class="btn block" id="akYes">Yes, make a new key</button><button class="btn ghost block" id="akNo" style="margin-top:8px">Cancel</button>');
+        $("akNo").onclick = closeModal; $("akYes").onclick = function(){ closeModal(); go2(); };
+      };
+      if ($("akRev")) $("akRev").onclick = function(){
+        openModal("🗑 Revoke key?", '<p>Your API key stops working immediately. You can generate a new one any time.</p><button class="btn block" id="arYes">Revoke</button><button class="btn ghost block" id="arNo" style="margin-top:8px">Cancel</button>');
+        $("arNo").onclick = closeModal; $("arYes").onclick = function(){ api("apikey/revoke", {}).then(function(){ closeModal(); toast("Key revoked"); loadAccount(); }).catch(function(e){ toast(e.message); }); };
+      };
       if ($("rc")) $("rc").onclick = function(){ api("referral/claim", {}).then(function(c){ toast(c.credited ? "✅ Added to your wallet" : "Nothing to claim yet"); loadMe(); loadAccount(); }).catch(function(e){ toast(e.message); }); };
       if ($("lnTg")) $("lnTg").onclick = function(){ openModal("Link Telegram", ""); telegramLogin("account/telegram/start"); };
       if ($("lnG")) $("lnG").onclick = function(){ googleGo(); };
