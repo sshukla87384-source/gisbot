@@ -288,6 +288,83 @@ footer{padding:40px 0 16px}
   .tabs{display:flex}
 }
 @media (max-width:380px){.me{font-size:0;padding:0;width:40px;justify-content:center}.me:before{content:"👤";font-size:17px}}
+
+/* ───── Dashboard pages v4: orders, order details, wallet, account ───── */
+.dhero{position:relative;overflow:hidden;margin:24px 0 18px;padding:26px 28px;border-radius:26px;border:1px solid rgba(255,255,255,.1);background:linear-gradient(135deg,rgba(139,92,246,.28),rgba(34,211,238,.10) 55%,rgba(244,114,182,.14));box-shadow:0 30px 60px -30px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.08);display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap}
+.dhero:after{content:"";position:absolute;right:-60px;top:-80px;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(139,92,246,.45),transparent 65%);pointer-events:none}
+.dhero>*{position:relative;z-index:1}
+.dhero h1{margin:0;font-size:28px;letter-spacing:-.6px}.dhero p{margin:6px 0 0;color:#c9cbe6;font-size:14px}
+.kpis{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.kpi{min-width:110px;background:rgba(6,6,12,.35);border:1px solid rgba(255,255,255,.1);border-radius:16px;padding:10px 14px;backdrop-filter:blur(8px)}
+.kpi b{display:block;font-size:20px;letter-spacing:-.3px}.kpi span{font-size:12px;color:var(--mut)}
+.ftabs{display:flex;gap:8px;overflow-x:auto;margin:0 0 14px;scrollbar-width:none}.ftabs::-webkit-scrollbar{display:none}
+.ftab{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--mut);font:inherit;font-weight:700;font-size:13px;padding:8px 14px;border-radius:999px;cursor:pointer}
+.ftab.on{color:#fff;background:linear-gradient(135deg,#8b5cf6,#6366f1);border-color:transparent}
+.ocards{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:14px}
+.ocard{display:grid;grid-template-columns:52px 1fr auto;gap:14px;align-items:center;padding:16px;border-radius:20px;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);cursor:pointer;transition:transform .15s,border-color .2s,box-shadow .2s}
+.ocard:hover{transform:translateY(-3px);border-color:rgba(139,92,246,.5);box-shadow:0 24px 50px -24px rgba(139,92,246,.55)}
+.oic{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:24px}
+.oic.g{background:linear-gradient(135deg,rgba(34,197,94,.35),rgba(34,197,94,.08))}.oic.y{background:linear-gradient(135deg,rgba(245,158,11,.35),rgba(245,158,11,.08))}.oic.r{background:linear-gradient(135deg,rgba(239,68,68,.35),rgba(239,68,68,.08))}.oic.b{background:linear-gradient(135deg,rgba(139,92,246,.4),rgba(34,211,238,.12))}
+.ocard .ot{font-weight:800;font-size:15px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ocard .om{font-size:12px;color:var(--mut);margin-top:3px}
+.ocard .oa{text-align:right}.ocard .oa b{display:block;font-size:17px}
+.sb{display:inline-flex;align-items:center;gap:5px;margin-top:6px;font-size:11.5px;font-weight:800;padding:4px 10px;border-radius:999px}
+.sb.g{background:rgba(34,197,94,.15);color:#86efac}.sb.y{background:rgba(245,158,11,.15);color:#fcd34d}.sb.r{background:rgba(239,68,68,.15);color:#fca5a5}
+.pager{display:flex;gap:10px;justify-content:center;align-items:center;margin:18px 0}
+.estate{text-align:center;padding:50px 20px;border-radius:24px;border:1px dashed rgba(255,255,255,.14);background:rgba(255,255,255,.02)}
+.estate .ei{font-size:56px;margin-bottom:8px;filter:drop-shadow(0 10px 30px rgba(139,92,246,.5))}.estate h3{margin:4px 0}.estate p{color:var(--mut);margin:6px 0 16px}
+.action{border-radius:20px;padding:18px;margin:0 0 16px;background:linear-gradient(135deg,rgba(245,158,11,.16),rgba(245,158,11,.04));border:1px solid rgba(250,204,21,.35)}
+.action h3{margin:0 0 4px}
+/* order details */
+.odh{display:flex;align-items:center;gap:14px;padding:16px;border-radius:18px;background:linear-gradient(135deg,rgba(139,92,246,.22),rgba(34,211,238,.08));border:1px solid rgba(255,255,255,.1);margin-bottom:14px}
+.odh .oic{width:58px;height:58px;font-size:28px}.odh b{display:block;font-size:18px}.odh .sub{margin-top:2px}
+.steps3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 16px}
+.steps3 div{text-align:center;font-size:11.5px;color:var(--mut);position:relative;padding-top:30px}
+.steps3 div:before{content:attr(data-i);position:absolute;top:0;left:50%;transform:translateX(-50%);width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--card2);color:var(--mut)}
+.steps3 div.on{color:var(--tx);font-weight:700}.steps3 div.on:before{background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff;content:"✓"}
+.igrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.igrid div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px}.igrid span{display:block;font-size:11px;color:var(--mut)}.igrid b{font-size:14px}
+.oitem{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--card);border:1px solid var(--line);margin:6px 0;font-size:14px}
+/* wallet */
+.wgrid{display:grid;grid-template-columns:1.1fr 1fr;gap:16px;align-items:stretch}
+.wcard{position:relative;overflow:hidden;border-radius:26px;padding:26px;min-height:210px;display:flex;flex-direction:column;justify-content:space-between;background:linear-gradient(135deg,#6d28d9 0%,#4f46e5 45%,#0891b2 100%);box-shadow:0 40px 80px -30px rgba(79,70,229,.7),inset 0 1px 0 rgba(255,255,255,.3)}
+.wcard:before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 85% 15%,rgba(255,255,255,.35),transparent 40%),radial-gradient(circle at 10% 110%,rgba(244,114,182,.45),transparent 45%)}
+.wcard>*{position:relative}
+.wcard .wl{font-size:13px;font-weight:700;opacity:.85;letter-spacing:.4px;text-transform:uppercase}
+.wcard .wb{font-size:44px;font-weight:800;letter-spacing:-1.2px;margin:6px 0}
+.wcard .wf{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.wcard .chipi{width:44px;height:32px;border-radius:8px;background:linear-gradient(135deg,#fde68a,#f59e0b);box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
+.wbtns{display:flex;gap:8px;flex-wrap:wrap}.wbtns .btn{background:rgba(255,255,255,.18);box-shadow:none;border:1px solid rgba(255,255,255,.3);backdrop-filter:blur(10px)}
+.wbtns .btn.w{background:#fff;color:#3b2bb5}
+.wside{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.wstat{border-radius:20px;padding:16px;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08)}
+.wstat i{font-style:normal;font-size:22px;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;margin-bottom:10px}
+.wstat b{display:block;font-size:20px}.wstat span{font-size:12px;color:var(--mut)}
+.wstat.in i{background:rgba(34,197,94,.18)}.wstat.out i{background:rgba(239,68,68,.16)}.wstat.pm i{background:rgba(139,92,246,.2)}.wstat.sh i{background:rgba(34,211,238,.16)}
+.txl{border-radius:22px;padding:6px 18px;background:linear-gradient(160deg,rgba(255,255,255,.06),rgba(255,255,255,.015));border:1px solid rgba(255,255,255,.08);margin-top:16px}
+.txl h3{margin:14px 0 6px}
+.txr{display:grid;grid-template-columns:42px 1fr auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.txr:last-child{border-bottom:0}
+.txr .ti{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-size:17px}.txr .ti.p{background:rgba(34,197,94,.16)}.txr .ti.m{background:rgba(239,68,68,.14)}
+.txr b{font-size:14px}.txr small{display:block;color:var(--mut);font-size:12px;margin-top:2px}
+.txr .ta{text-align:right;font-weight:800}.txr .ta small{font-weight:500}
+/* account */
+.prof{display:flex;align-items:center;gap:16px}
+.avatar{width:72px;height:72px;border-radius:22px;display:grid;place-items:center;font-size:30px;font-weight:800;color:#fff;background:linear-gradient(135deg,#8b5cf6,#22d3ee);box-shadow:0 16px 40px -12px rgba(139,92,246,.8)}
+.agrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.acard{border-radius:22px;padding:20px;background:linear-gradient(160deg,rgba(255,255,255,.07),rgba(255,255,255,.015));border:1px solid rgba(255,255,255,.08);min-width:0}
+.acard h3{margin:0 0 4px;font-size:17px;display:flex;align-items:center;gap:10px}
+.acard h3 i{font-style:normal;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:19px;background:linear-gradient(135deg,rgba(139,92,246,.35),rgba(34,211,238,.18))}
+.acard .row{padding:10px 0}
+.tierbar{height:10px;background:var(--card2);border-radius:99px;margin:10px 0 4px;overflow:hidden}.tierbar i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#8b5cf6,#22d3ee)}
+.gatebox{text-align:center;padding:56px 22px;margin:24px 0;border-radius:28px;background:linear-gradient(135deg,rgba(139,92,246,.2),rgba(34,211,238,.06));border:1px solid rgba(255,255,255,.1)}
+.gatebox .gi{font-size:58px;filter:drop-shadow(0 12px 30px rgba(139,92,246,.6))}.gatebox h2{margin:10px 0 6px}.gatebox p{color:var(--mut);margin:0 0 18px}
+@media (max-width:820px){
+  .dhero{padding:20px;border-radius:22px;margin-top:16px}.dhero h1{font-size:23px}
+  .kpi{min-width:0;flex:1 1 calc(33% - 10px);padding:8px 10px}.kpi b{font-size:16px}
+  .ocards{grid-template-columns:1fr}.ocard{grid-template-columns:46px 1fr auto;padding:13px;gap:11px}.oic{width:46px;height:46px;font-size:21px}
+  .wgrid,.agrid{grid-template-columns:1fr}.wcard .wb{font-size:36px}.wcard .wf>span{display:none}.wbtns{width:100%}.wbtns .btn{flex:1}
+  .igrid{grid-template-columns:1fr 1fr}
+}
 </style>
 </head>
 <body>
@@ -1028,23 +1105,50 @@ footer{padding:40px 0 16px}
 
   // ── orders ──
   var ST = { COMPLETED: ["✅ Delivered", "g"], PAID: ["💳 Paid", "y"], PENDING_FULFILLMENT: ["🕐 Being prepared", "y"], AWAITING_STOCK: ["📦 Waiting for stock", "y"], PENDING_PAYMENT: ["⌛ Awaiting payment", "y"], CANCELLED: ["🚫 Cancelled", "r"], EXPIRED: ["⌛ Expired", "r"], REFUNDED: ["↩️ Refunded", "r"], PARTIALLY_REFUNDED: ["↩️ Part refunded", "y"], MANUAL_REVIEW: ["🔍 In review", "y"] };
-  function gate(el, title){ el.innerHTML = '<div class="panel" style="text-align:center"><div style="font-size:44px">🔐</div><h3>' + title + '</h3><p class="sub">Log in with Telegram or with your email.</p><button class="btn" id="gl">🔐 Log in</button></div>'; $("gl").onclick = function(){ needLogin(); }; }
+  function gate(el, title){
+    var ic = { "Your orders": "📦", "Your wallet": "👛", "Your account": "👤" }[title] || "🔐";
+    el.innerHTML = '<div class="gatebox"><div class="gi">' + ic + '</div><h2>' + esc(title) + '</h2><p>Log in to see it — Google, an email code or Telegram. No password needed.</p><button class="btn" id="gl">🔐 Log in / Sign up</button></div>';
+    $("gl").onclick = function(){ needLogin(); };
+  }
+  function ago(iso){
+    var d = (Date.now() - Date.parse(iso)) / 1000;
+    if (d < 60) return "just now"; if (d < 3600) return Math.floor(d / 60) + " min ago"; if (d < 86400) return Math.floor(d / 3600) + " h ago";
+    if (d < 7 * 86400) return Math.floor(d / 86400) + " d ago";
+    return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+  }
+  var OI = { COMPLETED: "✅", PAID: "💳", PENDING_FULFILLMENT: "🕐", AWAITING_STOCK: "📦", PENDING_PAYMENT: "⌛", CANCELLED: "🚫", EXPIRED: "⌛", REFUNDED: "↩️", PARTIALLY_REFUNDED: "↩️", MANUAL_REVIEW: "🔍" };
+  var ordFilter = "all";
   function loadOrders(page){
     var el = $("p-orders"); if (!me) { gate(el, "Your orders"); return; }
-    el.innerHTML = '<div class="sec-t"><h2>📦 My orders</h2></div><div class="sk" style="height:200px"></div>';
+    el.innerHTML = '<div class="dhero"><div><h1>📦 My orders</h1><p>Loading…</p></div></div><div class="ocards"><div class="sk" style="height:86px"></div><div class="sk" style="height:86px"></div><div class="sk" style="height:86px"></div><div class="sk" style="height:86px"></div></div>';
     Promise.all([api("orders?page=" + page), page === 1 ? api("inputs").catch(function(){ return []; }) : Promise.resolve([])]).then(function(res){
       var r = res[0], inp = res[1] || [];
-      var h = '<div class="sec-t"><h2>📦 My orders</h2><span class="sub">Page ' + r.page + ' / ' + r.pages + '</span></div>';
+      var done = r.items.filter(function(o){ return o.status === "COMPLETED"; }).length;
+      var open = r.items.filter(function(o){ return /PENDING|PAID|AWAITING|REVIEW/.test(o.status); }).length;
+      var h = '<div class="dhero"><div><h1>📦 My orders</h1><p>Everything you bought — keys and accounts are saved here, with copy buttons.</p>'
+        + '<div class="kpis"><div class="kpi"><b>' + (me.orders != null ? me.orders : r.items.length) + '</b><span>Total orders</span></div><div class="kpi"><b>' + done + '</b><span>Delivered' + (r.pages > 1 ? " (this page)" : "") + '</span></div><div class="kpi"><b>' + open + '</b><span>In progress</span></div></div></div>'
+        + '<button class="btn" data-go="shop">🛍 Shop more</button></div>';
       if (inp.length) {
-        h += '<div class="panel" style="border-color:rgba(250,204,21,.45)"><h3>📧 Action needed</h3><p class="sub">We need a detail from you to set these up:</p>'
+        h += '<div class="action"><h3>📧 Action needed</h3><p class="sub">We need a detail from you to set these up:</p>'
           + inp.map(function(x){ return '<div style="margin:12px 0"><b>' + esc(x.productName) + '</b> <span class="sub">· ' + esc(x.orderNumber) + '</span><label class="sub" style="display:block;margin-top:6px">' + esc(x.label) + '</label><div style="display:flex;gap:8px"><input class="field" style="margin:0" data-inp="' + esc(x.id) + '" placeholder="' + esc(x.label) + '"><button class="btn" data-inpgo="' + esc(x.id) + '">Send</button></div></div>'; }).join("")
           + '</div>';
       }
-      h += '<div class="panel">';
-      if (!r.items.length) h += '<div class="empty">No orders yet. <a data-go="shop">Start shopping →</a></div>';
-      h += r.items.map(function(o){ var s = ST[o.status] || [o.status, ""]; return '<div class="row" style="cursor:pointer" data-o="' + esc(o.id) + '"><div><b>' + esc(o.orderNumber) + '</b><div class="sub">' + new Date(o.createdAt).toLocaleString() + '</div></div><div style="text-align:right"><b>' + money(o.totalMinor, o.currency) + '</b><div><span class="pill ' + s[1] + '">' + s[0] + '</span></div></div></div>'; }).join("") + '</div>';
-      if (r.pages > 1) h += '<div style="display:flex;gap:8px;justify-content:center">' + (r.page > 1 ? '<button class="btn ghost sm" id="op">◀️ Prev</button>' : "") + (r.page < r.pages ? '<button class="btn ghost sm" id="on">Next ▶️</button>' : "") + '</div>';
+      if (!r.items.length) {
+        h += '<div class="estate"><div class="ei">🛍</div><h3>No orders yet</h3><p>Your purchases will show up here the moment you buy.</p><button class="btn" data-go="shop">Start shopping →</button></div>';
+      } else {
+        var F = [["all", "All"], ["done", "✅ Delivered"], ["open", "🕐 In progress"], ["closed", "🚫 Cancelled / expired"]];
+        h += '<div class="ftabs">' + F.map(function(f){ return '<button class="ftab' + (ordFilter === f[0] ? " on" : "") + '" data-of="' + f[0] + '">' + f[1] + '</button>'; }).join("") + '</div>';
+        var list = r.items.filter(function(o){ return ordFilter === "all" || (ordFilter === "done" ? o.status === "COMPLETED" : ordFilter === "open" ? /PENDING|PAID|AWAITING|REVIEW/.test(o.status) : /CANCELLED|EXPIRED|REFUNDED/.test(o.status)); });
+        h += list.length ? '<div class="ocards">' + list.map(function(o){
+          var s = ST[o.status] || [o.status, ""];
+          return '<div class="ocard" data-o="' + esc(o.id) + '"><div class="oic ' + (s[1] || "b") + '">' + (OI[o.status] || "📦") + '</div>'
+            + '<div style="min-width:0"><div class="ot">' + esc(o.title || o.orderNumber) + '</div><div class="om">#' + esc(o.orderNumber) + ' · ' + ago(o.createdAt) + (o.isReplacement ? ' · 🔄 replacement' : '') + '</div></div>'
+            + '<div class="oa"><b>' + money(o.totalMinor, o.currency) + '</b><span class="sb ' + s[1] + '">' + s[0] + '</span></div></div>';
+        }).join("") + '</div>' : '<div class="estate"><div class="ei">🔎</div><h3>Nothing here</h3><p>No orders match this filter on this page.</p></div>';
+        if (r.pages > 1) h += '<div class="pager">' + (r.page > 1 ? '<button class="btn ghost sm" id="op">← Newer</button>' : "") + '<span class="sub">Page ' + r.page + ' of ' + r.pages + '</span>' + (r.page < r.pages ? '<button class="btn ghost sm" id="on">Older →</button>' : "") + '</div>';
+      }
       el.innerHTML = h;
+      Array.prototype.forEach.call(el.querySelectorAll("[data-of]"), function(b){ b.onclick = function(){ ordFilter = b.getAttribute("data-of"); loadOrders(r.page); }; });
       if ($("op")) $("op").onclick = function(){ loadOrders(r.page - 1); }; if ($("on")) $("on").onclick = function(){ loadOrders(r.page + 1); };
       Array.prototype.forEach.call(el.querySelectorAll("[data-o]"), function(x){ x.onclick = function(){ openOrder(x.getAttribute("data-o")); }; });
       Array.prototype.forEach.call(el.querySelectorAll("[data-inpgo]"), function(b){ b.onclick = function(){
@@ -1053,15 +1157,18 @@ footer{padding:40px 0 16px}
         b.disabled = true;
         api("inputs", { itemId: id, value: v }).then(function(){ toast("✅ Got it — we'll set it up and let you know"); loadOrders(1); }).catch(function(e){ toast(e.message); b.disabled = false; });
       }; });
-    }).catch(function(e){ el.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    }).catch(function(e){ el.innerHTML = '<div class="estate"><div class="ei">⚠️</div><h3>Could not load orders</h3><p>' + esc(e.message) + '</p></div>'; });
   }
   function openOrder(id){
     openModal("Order", '<div class="sk" style="height:220px"></div>');
     api("orders/" + encodeURIComponent(id)).then(function(o){
       var s = ST[o.status] || [o.status, ""];
-      var h = '<div class="row"><b>' + esc(o.orderNumber) + '</b><span class="pill ' + s[1] + '">' + s[0] + '</span></div><div class="row"><span>Total</span><b>' + money(o.totalMinor, o.currency) + '</b></div><div class="row"><span>Placed</span><span>' + new Date(o.createdAt).toLocaleString() + '</span></div>';
-      h += '<h3 style="margin:14px 0 4px">Items</h3>' + o.items.map(function(i){ return '<div class="row"><span>' + esc(i.productName) + ' ×' + i.quantity + '</span><span class="sub">' + (i.fulfilledAt ? "✅ delivered" : "⏳ pending") + (i.expiresAt ? " · until " + i.expiresAt.slice(0, 10) : "") + '</span></div>'; }).join("");
-      if (o.delivered && o.delivered.length) { h += '<h3 style="margin:16px 0 4px">🔑 Your delivery</h3>'; if (o.delivered.length > 15) h += '<button class="btn ghost block" id="dl2">⬇️ Download all as .txt</button>'; h += valuesHtml(o.delivered); }
+      var paid = !/PENDING_PAYMENT|CANCELLED|EXPIRED/.test(o.status), delivered = o.status === "COMPLETED";
+      var h = '<div class="odh"><div class="oic ' + (s[1] || "b") + '">' + (OI[o.status] || "📦") + '</div><div><b>Order #' + esc(o.orderNumber) + '</b><span class="sb ' + s[1] + '">' + s[0] + '</span></div></div>'
+        + '<div class="steps3"><div data-i="1" class="on">Placed</div><div data-i="2" class="' + (paid ? "on" : "") + '">Paid</div><div data-i="3" class="' + (delivered ? "on" : "") + '">Delivered</div></div>'
+        + '<div class="igrid"><div><span>Total</span><b>' + money(o.totalMinor, o.currency) + '</b></div><div><span>Placed</span><b>' + new Date(o.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" }) + ' · ' + new Date(o.createdAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) + '</b></div><div><span>Items</span><b>' + o.items.length + '</b></div></div>'
+        + '<div class="sub" style="margin:0 0 4px">Items</div>' + o.items.map(function(i){ return '<div class="oitem"><span>' + esc(i.productName) + (i.variantName && !/^standard$/i.test(i.variantName) ? ' <span class="sub">· ' + esc(i.variantName) + '</span>' : "") + ' <span class="sub">×' + i.quantity + '</span></span><span class="sb ' + (i.fulfilledAt ? "g" : "y") + '" style="margin:0">' + (i.fulfilledAt ? "✅ Delivered" : "⏳ Pending") + (i.expiresAt ? " · until " + i.expiresAt.slice(0, 10) : "") + '</span></div>'; }).join("");
+      if (o.delivered && o.delivered.length) { h += '<div class="sub" style="margin:16px 0 4px">🔑 Your delivery</div>'; if (o.delivered.length > 15) h += '<button class="btn ghost block" id="dl2">⬇️ Download all as .txt</button>'; h += valuesHtml(o.delivered); }
       if (cfg.bot) h += '<a class="btn ghost block" style="margin-top:12px;text-align:center" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=replace">🔄 Need a replacement? Open in Telegram</a>';
       openModal("Order details", h);
       if ($("dl2")) $("dl2").onclick = function(){ var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txtOf(o.delivered)], { type: "text/plain" })); a.download = "order-" + o.orderNumber + ".txt"; a.click(); };
@@ -1069,13 +1176,24 @@ footer{padding:40px 0 16px}
   }
 
   // ── wallet ──
+  var TXL = { TOPUP: ["⬇️", "Top-up"], DEPOSIT: ["⬇️", "Top-up"], PURCHASE: ["🛒", "Purchase"], REFUND: ["↩️", "Refund"], REFERRAL: ["🎁", "Referral reward"], BONUS: ["🎉", "Bonus"], ADJUSTMENT: ["⚙️", "Adjustment"], GIFT: ["🎁", "Gift"], CASHBACK: ["💸", "Cashback"] };
   function loadWallet(){
     var el = $("p-wallet"); if (!me) { gate(el, "Your wallet"); return; }
+    el.innerHTML = '<div class="wgrid" style="margin-top:24px"><div class="sk" style="height:210px;border-radius:26px"></div><div class="sk" style="height:210px"></div></div>';
     api("wallet").then(function(w){
-      var h = '<div class="panel" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px"><div><div class="sub">Wallet balance</div><div class="big">' + money(w.balanceMinor, w.currency) + '</div><div class="sub">Shared with the Telegram bot</div></div><button class="btn" id="wt">➕ Add balance</button></div>';
-      h += '<div class="panel"><h3>History</h3>' + (w.entries.length ? w.entries.map(function(e){ var pos = e.amountMinor >= 0; return '<div class="row"><div><b>' + esc(e.note || e.type) + '</b><div class="sub">' + new Date(e.createdAt).toLocaleString() + '</div></div><b style="color:' + (pos ? "#86efac" : "#fca5a5") + '">' + (pos ? "+" : "−") + money(Math.abs(e.amountMinor), e.currency) + '</b></div>'; }).join("") : '<div class="empty">No transactions yet.</div>') + '</div>';
+      var inn = 0, out = 0; w.entries.forEach(function(e){ if (e.amountMinor >= 0) inn += e.amountMinor; else out -= e.amountMinor; });
+      var h = '<div class="dhero" style="margin-bottom:16px"><div><h1>👛 Wallet</h1><p>One balance for the website and the Telegram bot — top up once, buy in one tap.</p></div></div>'
+        + '<div class="wgrid"><div class="wcard"><div style="display:flex;justify-content:space-between;align-items:center"><span class="wl">' + esc(STORE) + ' wallet</span><span class="chipi"></span></div>'
+        + '<div><div class="wb">' + money(w.balanceMinor, w.currency) + '</div><div style="opacity:.85;font-size:13px">Available balance · ' + esc(w.currency) + '</div></div>'
+        + '<div class="wf"><span style="font-size:13px;opacity:.9">' + esc((me && me.firstName) || "") + '</span><div class="wbtns"><button class="btn w" id="wt">➕ Add balance</button><button class="btn" data-go="shop">🛍 Shop</button></div></div></div>'
+        + '<div class="wside"><div class="wstat in"><i>⬇️</i><b>' + money(inn, w.currency) + '</b><span>Added (recent)</span></div><div class="wstat out"><i>🛒</i><b>' + money(out, w.currency) + '</b><span>Spent (recent)</span></div>'
+        + '<div class="wstat pm"><i>💳</i><b>' + ["Wallet"].concat(cfg.upi && cfg.upi.enabled ? ["UPI"] : [], cfg.binance ? ["Binance"] : [], cfg.networks.length ? ["Crypto"] : []).length + '</b><span>Ways to pay</span></div><div class="wstat sh"><i>🔒</i><b>Secure</b><span>Every change is logged</span></div></div></div>';
+      h += '<div class="txl"><h3>Recent activity</h3>' + (w.entries.length ? w.entries.map(function(e){
+          var pos = e.amountMinor >= 0, t = TXL[e.type] || [pos ? "⬇️" : "⬆️", (e.type || "").replace(/_/g, " ").toLowerCase()];
+          return '<div class="txr"><div class="ti ' + (pos ? "p" : "m") + '">' + t[0] + '</div><div style="min-width:0"><b>' + esc(e.note || t[1]) + '</b><small>' + esc(t[1]) + ' · ' + ago(e.createdAt) + '</small></div><div class="ta" style="color:' + (pos ? "#86efac" : "#fca5a5") + '">' + (pos ? "+" : "−") + money(Math.abs(e.amountMinor), e.currency) + '<small>Balance ' + money(e.balanceAfterMinor, e.currency) + '</small></div></div>';
+        }).join("") : '<div class="estate" style="margin:10px 0 16px"><div class="ei">👛</div><h3>No activity yet</h3><p>Top up with UPI, Binance Pay or crypto to get started.</p></div>') + '</div>';
       el.innerHTML = h; $("wt").onclick = function(){ topupModal(null); };
-    }).catch(function(e){ el.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    }).catch(function(e){ el.innerHTML = '<div class="estate"><div class="ei">⚠️</div><h3>Could not load the wallet</h3><p>' + esc(e.message) + '</p></div>'; });
   }
 
   // ── account ──
@@ -1083,12 +1201,13 @@ footer{padding:40px 0 16px}
     var el = $("p-account"); if (!me) { gate(el, "Your account"); return; }
     Promise.all([api("me"), api("referral").catch(function(){ return null; }), api("apikey").catch(function(){ return null; }), api("reseller").catch(function(){ return null; })]).then(function(a){
       var u = a[0], r = a[1], k = a[2], rs = a[3];
-      var h = '<div class="panel"><h3>👤 ' + esc(u.firstName || "My account") + (u.handle ? ' <span class="sub">@' + esc(u.handle) + '</span>' : "") + '</h3>'
-        + '<div class="row"><span>💰 Wallet</span><b>' + money(u.balanceMinor, u.walletCurrency) + '</b></div><div class="row"><span>📦 Orders</span><b>' + u.orders + '</b></div>'
-        + (u.tier ? '<div class="row"><span>🏆 Tier</span><b>' + esc(u.tier.name) + '</b></div>' + (u.tier.next ? '<div class="sub">' + money(u.tier.next.toNextMinor, u.tier.next.currency) + ' more to reach ' + esc(u.tier.next.name) + '</div><div style="height:8px;background:var(--card2);border-radius:99px;margin:8px 0"><div style="height:8px;border-radius:99px;width:' + (u.tier.progressPct || 0) + '%;background:linear-gradient(90deg,var(--acc),var(--acc2))"></div></div>' : "") : "")
-        + (u.isVip ? '<div class="row"><span>💎 VIP</span><b>Active</b></div>' : "") + '</div>';
+      var nm = u.firstName || (u.email ? u.email.split("@")[0] : "Me");
+      var h = '<div class="dhero"><div class="prof"><div class="avatar">' + esc(nm.charAt(0).toUpperCase()) + '</div><div><h1 style="font-size:24px">' + esc(nm) + (u.isVip ? ' <span class="sb y" style="vertical-align:middle">💎 VIP</span>' : "") + '</h1><p>' + (u.handle ? '@' + esc(u.handle) + ' · ' : "") + esc(u.email || "") + '</p></div></div>'
+        + '<div class="kpis" style="margin:0"><div class="kpi"><b>' + money(u.balanceMinor, u.walletCurrency) + '</b><span>Wallet</span></div><div class="kpi"><b>' + u.orders + '</b><span>Orders</span></div>' + (u.tier ? '<div class="kpi"><b>' + esc(u.tier.name) + '</b><span>Tier</span></div>' : "") + '</div></div>'
+        + (u.tier && u.tier.next ? '<div class="acard" style="margin-bottom:16px"><h3><i>🏆</i>' + esc(u.tier.name) + ' → ' + esc(u.tier.next.name) + '</h3><div class="tierbar"><i style="width:' + Math.max(3, u.tier.progressPct || 0) + '%"></i></div><div class="sub">' + money(u.tier.next.toNextMinor, u.tier.next.currency) + ' more to reach ' + esc(u.tier.next.name) + '</div></div>' : "")
+        + '<div class="agrid">';
       if (r && r.link) {
-        h += '<div class="panel"><h3>🎁 Refer &amp; earn</h3><p class="sub">Earn ' + r.firstPct + '% on your friends\\u2019 first purchase' + (r.repeatPct ? ' and ' + r.repeatPct + '% on later ones' : "") + '.</p>'
+        h += '<div class="acard"><h3><i>🎁</i>Refer &amp; earn</h3><p class="sub">Earn ' + r.firstPct + '% on your friends\\u2019 first purchase' + (r.repeatPct ? ' and ' + r.repeatPct + '% on later ones' : "") + '.</p>'
           + '<div class="kv"><div class="l">Your link (Telegram)</div><div class="v"><code>' + esc(r.link) + '</code>' + copyBtn(r.link) + '</div></div>'
           + '<div class="kv"><div class="l">Your link (website)</div><div class="v"><code>' + esc(location.origin + location.pathname + "?ref=" + (r.link.split("ref_")[1] || "")) + '</code>' + copyBtn(location.origin + location.pathname + "?ref=" + (r.link.split("ref_")[1] || "")) + '</div></div>'
           + '<div class="row"><span>👥 Invited</span><b>' + r.invited + '</b></div><div class="row"><span>🛒 Bought</span><b>' + r.purchased + '</b></div><div class="row"><span>💵 Earned</span><b>' + money(r.earnedMinor, r.currency) + '</b></div>'
@@ -1097,20 +1216,22 @@ footer{padding:40px 0 16px}
       if (rs) {
         var RS = { approved: ["✅ Approved reseller", "g"], pending: ["⏳ Application under review", "y"], rejected: ["❌ Not approved", "r"], none: ["Not a reseller yet", "y"] };
         var rsv = RS[rs.status] || [rs.status, ""];
-        h += '<div class="panel"><h3>🏪 Reseller account</h3><div class="row"><span>Status</span><span class="pill ' + rsv[1] + '">' + rsv[0] + '</span></div>'
-          + (rs.status !== "approved" ? '<button class="btn ok block" id="rsApply" style="margin-top:8px">' + (rs.status === "pending" ? "View application" : "Apply to become a reseller") + '</button>' : "") + '</div>';
+        h += '<div class="acard"><h3><i>🏪</i>Reseller account</h3><div class="row"><span>Status</span><span class="pill ' + rsv[1] + '">' + rsv[0] + '</span></div>'
+          + (rs.status === "approved"
+            ? '<div style="display:grid;gap:8px;margin:10px 0 12px"><div class="oitem" style="margin:0">💸 Reseller prices on every product</div><div class="oitem" style="margin:0">👛 Wallet top-ups by UPI, Binance Pay or crypto</div><div class="oitem" style="margin:0">🔌 Developer API for your own shop or bot</div></div><button class="btn block" data-go="shop">🛍 Open the store</button>'
+            : '<p class="sub">Get reseller prices, wallet top-ups and API access. Our team reviews every application.</p><button class="btn ok block" id="rsApply" style="margin-top:8px">' + (rs.status === "pending" ? "View application" : "Apply to become a reseller") + '</button>') + '</div>';
       }
       if (k) {
-        h += '<div class="panel"><h3>🔑 Developer API</h3><p class="sub">Sell our catalogue from your own shop, panel or bot. Orders are paid from this wallet.</p>'
+        h += '<div class="acard"><h3><i>🔑</i>Developer API</h3><p class="sub">Sell our catalogue from your own shop, panel or bot. Orders are paid from this wallet.</p>'
           + '<div class="kv"><div class="l">Base URL</div><div class="v"><code>' + esc(k.base) + '</code>' + copyBtn(k.base) + '</div></div>'
           + (k.key ? '<div class="row"><span>Your key</span><b><code>' + esc(k.key.prefix) + '…</code></b></div><div class="row"><span>Created</span><b>' + new Date(k.key.createdAt).toLocaleDateString() + '</b></div><div class="row"><span>Calls</span><b>' + k.key.calls + '</b></div>' : '<p class="sub">You don\u2019t have a key yet.</p>')
           + '<button class="btn block" id="akGen" style="margin-top:8px">' + (k.key ? "🔄 Regenerate key" : "🔑 Generate API key") + '</button>'
           + (k.key ? '<button class="btn ghost block" id="akRev" style="margin-top:8px">🗑 Revoke key</button>' : "")
           + '<a class="btn ghost block" style="text-align:center;margin-top:8px" target="_blank" rel="noopener" href="' + esc(k.base) + '">📖 API documentation</a></div>';
       }
-      h += '<div class="panel"><h3>⚙️ Settings</h3><div class="row"><span>Currency</span><b>' + esc(u.currency) + '</b></div><div class="row"><span>✈️ Telegram</span>' + (u.telegramId ? '<b>Linked' + (u.handle ? ' · @' + esc(u.handle) : "") + '</b>' : (cfg.bot ? '<button class="btn ghost" id="lnTg" style="padding:8px 12px">🔗 Link Telegram</button>' : '<span class="sub">—</span>')) + '</div>'
+      h += '<div class="acard"><h3><i>⚙️</i>Settings</h3><div class="row"><span>Currency</span><b>' + esc(u.currency) + '</b></div><div class="row"><span>✈️ Telegram</span>' + (u.telegramId ? '<b>Linked' + (u.handle ? ' · @' + esc(u.handle) : "") + '</b>' : (cfg.bot ? '<button class="btn ghost" id="lnTg" style="padding:8px 12px">🔗 Link Telegram</button>' : '<span class="sub">—</span>')) + '</div>'
         + '<div class="row"><span>✉️ Email</span>' + (u.email ? '<b>' + esc(u.email) + '</b>' : ((cfg.googleLogin ? '<button class="btn ghost" id="lnG" style="padding:8px 12px">🔗 Link Google</button> ' : "") + (cfg.emailLogin ? '<button class="btn ghost" id="lnMail" style="padding:8px 12px">➕ Add email</button>' : "") || '<span class="sub">—</span>')) + '</div>'
-        + (cfg.bot ? '<a class="btn ghost block" style="text-align:center;margin:10px 0" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '">✈️ Open the bot</a>' : "") + '<button class="btn ghost block" id="lo">🚪 Log out</button></div>';
+        + (cfg.bot ? '<a class="btn ghost block" style="text-align:center;margin:10px 0" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '">✈️ Open the bot</a>' : "") + '<button class="btn ghost block" id="lo">🚪 Log out</button></div></div>';
       el.innerHTML = h;
       var showKey = function(x){
         openModal("🔑 Your API key", '<p><b>Copy it now</b> — for your safety it is shown only once. Any older key has stopped working.</p>'

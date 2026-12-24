@@ -10,7 +10,7 @@ import { productRatings } from "./followup.service.js";
 import { getHideSoldOut, stockMapFor, UNLIMITED_STOCK } from "./catalog/catalog.service.js";
 import { getLedger, getWallet } from "./wallet/wallet.service.js";
 import { checkoutWithBnpl, checkoutWithWallet, getBnplStatus, type CheckoutResult } from "./orders/checkout.service.js";
-import { listOrders, revealOrderDeliveries } from "./orders/order.service.js";
+import { listOrders, orderProductLabel, revealOrderDeliveries } from "./orders/order.service.js";
 import { copyButtonsFor, buildCombinedDeliveryText, buildDeliveryText, buildDeliveryTxt, combinedDeliveryButtons, credsOf, DELIVERY_FILE_THRESHOLD, type DeliveryLine } from "./orders/assign.js";
 import { DELIVERY_FOLLOWUP, deliveryButtons, enqueueEmail, enqueueTelegramDocument, enqueueTelegramMessage } from "./queues.js";
 import { emailSendingConfigured } from "./smtp.js";
@@ -206,7 +206,7 @@ export async function miniAppOrders(userId: string, page: number) {
   return {
     page: r.page,
     pages: r.pages,
-    items: r.items.map((o) => ({ id: o.id, orderNumber: o.orderNumber, status: o.status, totalMinor: o.totalPaidMinor, currency: o.currency, createdAt: o.createdAt.toISOString(), isReplacement: o.isReplacement === true })),
+    items: r.items.map((o) => ({ id: o.id, orderNumber: o.orderNumber, status: o.status, totalMinor: o.totalPaidMinor, currency: o.currency, createdAt: o.createdAt.toISOString(), isReplacement: o.isReplacement === true, title: orderProductLabel(o), productName: o.productName, itemCount: o.itemCount })),
   };
 }
 
