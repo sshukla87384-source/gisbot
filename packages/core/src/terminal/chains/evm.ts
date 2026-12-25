@@ -135,6 +135,7 @@ const SPECS: Record<string, EvmSpec> = {
       loadConfig().POLYGON_RPC_URL,
       "https://polygon-bor-rpc.publicnode.com",
       "https://polygon.drpc.org",
+      "https://polygon.gateway.tenderly.co",
       "https://1rpc.io/matic",
       "https://polygon.llamarpc.com",
       "https://polygon-rpc.com",

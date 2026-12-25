@@ -262,35 +262,45 @@ export class TronUsdtAdapter implements ChainAdapter {
   }
 
   async scan(address: string): Promise<ScanResult> {
-    const hdrs = headers();
-    const [solidR, headR] = await Promise.allSettled([
-      usdtAt(grid(), "walletsolidity", address, hdrs),
-      usdtAt(grid(), "wallet", address, hdrs),
-    ]);
-    const solid = solidR.status === "fulfilled" ? solidR.value : null;
-    const head = headR.status === "fulfilled" ? headR.value : null;
-    if (solid === null && head === null) {
-      throw new Error(`tron: no balance from the node (${String(solidR.status === "rejected" ? solidR.reason : "").slice(0, 120)})`);
-    }
-    // Nothing there in either state: the usual answer, and the cheapest.
-    if ((solid ?? 0n) === 0n && (head ?? 0n) === 0n) return { confirmed: 0n, pending: 0n, txids: [], source: "api.trongrid.io" };
+    // TronGrid first. When it does not answer at all (it rate-limits callers
+    // without an API key, and has its outages), the next provider is asked the
+    // same two questions — a payment must not go unseen because one gateway is
+    // busy. Which provider answered is recorded; the second confirmation in
+    // terminal.service then has to come from somewhere else, or from time.
+    let lastError: unknown = null;
+    for (const node of tronNodes()) {
+      const hdrs = nodeHeaders(node);
+      const [solidR, headR] = await Promise.allSettled([
+        usdtAt(node.solid, "walletsolidity", address, hdrs),
+        usdtAt(node.full, "wallet", address, hdrs),
+      ]);
+      const solid = solidR.status === "fulfilled" ? solidR.value : null;
+      const head = headR.status === "fulfilled" ? headR.value : null;
+      if (solid === null && head === null) {
+        lastError = solidR.status === "rejected" ? solidR.reason : null;
+        continue;
+      }
+      // Nothing there in either state: the usual answer, and the cheapest.
+      if ((solid ?? 0n) === 0n && (head ?? 0n) === 0n) return { confirmed: 0n, pending: 0n, txids: [], source: node.name };
 
-    // Transaction ids for the record. Never needed to settle.
-    const rows = await this.officialTransfers(address).catch(() => [] as Trc20Row[]);
-    const txids = [...new Set(rows.map((r) => r.transaction_id))];
+      // Transaction ids for the record. Never needed to settle.
+      const rows = await this.officialTransfers(address).catch(() => [] as Trc20Row[]);
+      const txids = [...new Set(rows.map((r) => r.transaction_id))];
 
-    if (solid !== null) {
-      // Final AND still there: never more than the newest state shows.
-      const confirmed = head === null ? solid : minBig(solid, head);
-      const pending = head !== null && head > confirmed ? head - confirmed : 0n;
-      return { confirmed, pending, txids, notFinal: pending > 0n, source: "api.trongrid.io" };
+      if (solid !== null) {
+        // Final AND still there: never more than the newest state shows.
+        const confirmed = head === null ? solid : minBig(solid, head);
+        const pending = head !== null && head > confirmed ? head - confirmed : 0n;
+        return { confirmed, pending, txids, notFinal: pending > 0n, source: node.name };
+      }
+      // The solidified state could not be read. Second-best proof, still two
+      // facts that must agree: TronGrid lists these transfers of the official
+      // contract as solidified, AND that much is really on the address now.
+      const listed = rows.reduce((sum, r) => sum + BigInt(/^\d+$/.test(r.value) ? r.value : "0"), 0n);
+      const confirmed = minBig(listed, head ?? 0n);
+      return { confirmed, pending: (head ?? 0n) - confirmed, txids, notFinal: true, source: `${node.name} (transfer list)` };
     }
-    // The solidified state could not be read. Second-best proof, still two
-    // facts that must agree: TronGrid lists these transfers of the official
-    // contract as solidified, AND that much is really on the address now.
-    const listed = rows.reduce((sum, r) => sum + BigInt(/^\d+$/.test(r.value) ? r.value : "0"), 0n);
-    const confirmed = minBig(listed, head ?? 0n);
-    return { confirmed, pending: (head ?? 0n) - confirmed, txids, notFinal: true, source: "api.trongrid.io (transfer list)" };
+    throw new Error(`tron: no balance from any node (${String(lastError ?? "").slice(0, 120)})`);
   }
 
   /** Every node's own answer about `address`: what it sees now, and what it calls final. */
