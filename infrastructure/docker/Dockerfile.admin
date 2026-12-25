@@ -7,6 +7,8 @@ ARG PNPM_VERSION=9.15.0
 
 FROM node:${NODE_VERSION}-alpine AS build
 ARG NEXT_PUBLIC_API_URL
+# "/panel" = the panel lives under that path of the shop's domain (see next.config.mjs).
+ARG NEXT_PUBLIC_BASE_PATH=""
 ARG PNPM_VERSION
 # Alpine's CDN can fail TLS on some hosts, which empties the package index and
 # makes every package look missing. Retry, fall back to the http mirror, and
@@ -27,7 +29,7 @@ COPY . .
 # --frozen-lockfile keeps the image reproducible; --offline uses the store above.
 RUN pnpm install --frozen-lockfile --offline --filter "@gis/admin-panel..."
 # NEXT_PUBLIC_* is inlined at build time, so it must be set before `next build`.
-ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} NEXT_TELEMETRY_DISABLED=1
+ENV NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL} NEXT_PUBLIC_BASE_PATH=${NEXT_PUBLIC_BASE_PATH} NEXT_TELEMETRY_DISABLED=1
 ENV NODE_OPTIONS=--max-old-space-size=2048
 RUN pnpm --filter @gis/admin-panel build
 
@@ -38,6 +40,10 @@ FROM node:${NODE_VERSION}-alpine AS runner
 RUN set -eux; \
     for i in 1 2 3; do apk add --no-cache curl dumb-init && break || sleep 5; done
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 PORT=3000 HOSTNAME=0.0.0.0
+# Baked in at build time, under a name .env does not use: the health check has
+# to ask for the path THIS image was built with.
+ARG NEXT_PUBLIC_BASE_PATH=""
+ENV ADMIN_HEALTH_PATH=${NEXT_PUBLIC_BASE_PATH}/login
 WORKDIR /app
 COPY --from=build --chown=node:node /app/apps/admin-panel/.next/standalone ./
 COPY --from=build --chown=node:node /app/apps/admin-panel/.next/static ./apps/admin-panel/.next/static
@@ -45,6 +51,6 @@ COPY --from=build --chown=node:node /app/apps/admin-panel/public ./apps/admin-pa
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
-  CMD curl -fsS "http://127.0.0.1:3000/login" || exit 1
+  CMD curl -fsS "http://127.0.0.1:3000${ADMIN_HEALTH_PATH:-/login}" || exit 1
 ENTRYPOINT ["dumb-init", "--"]
 CMD ["node", "apps/admin-panel/server.js"]

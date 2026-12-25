@@ -286,6 +286,9 @@ services:
       dockerfile: infrastructure/docker/Dockerfile.admin
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.getitsasta.com}
+        # "/panel" when the panel is served under a path of the shop's domain
+        # (ADMIN_BASE_PATH in .env); empty = at the root of its own host.
+        NEXT_PUBLIC_BASE_PATH: ${ADMIN_BASE_PATH:-}
     env_file: ../../.env
     environment:
       NODE_ENV: production

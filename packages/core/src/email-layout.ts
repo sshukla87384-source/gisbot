@@ -73,6 +73,38 @@ export function otpEmail(code: string, opts: { purpose?: "login" | "verify"; min
   return { subject, html: brandEmail(inner, { preheader: `${code} — your code to ${verb}. Expires in ${minutes} minutes.`, title: subject }), text };
 }
 
+/**
+ * The 6-digit code for signing in to the ADMIN panel (second step after the
+ * password). Says which account and from where, because the person reading it
+ * is the owner — and a code they did not ask for means someone has the password.
+ */
+export function panelLoginCodeEmail(code: string, opts: { account: string; ip?: string; minutes?: number }): { subject: string; html: string; text: string } {
+  const storeRaw = loadConfig().STORE_NAME;
+  const minutes = opts.minutes ?? 5;
+  const subject = `${code} is your ${storeRaw} admin panel code`;
+  const digits = code.split("").map((d) => `<td style="width:44px;height:54px;background:#eff8dd;border:1px solid #cfe5a3;border-radius:12px;text-align:center;font-family:SFMono-Regular,Menlo,Consolas,monospace;font-size:28px;font-weight:700;color:#14432f">${esc(d)}</td>`).join('<td style="width:6px"></td>');
+  const row = (label: string, value: string): string => `<tr><td style="padding:3px 14px 3px 0;color:#74847a;font-size:13px;white-space:nowrap">${label}</td><td style="padding:3px 0;font-size:13px;color:#10231a;font-family:SFMono-Regular,Menlo,Consolas,monospace;word-break:break-all">${esc(value)}</td></tr>`;
+  const inner = `
+      <h1 style="margin:0 0 6px 0;font-size:22px;line-height:1.3;color:#10231a">Admin panel sign-in code</h1>
+      <p style="margin:0 0 22px 0;color:#55665b">Someone entered the right password for the admin panel. Type this code to finish signing in. It expires in <b>${minutes} minutes</b>.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin:0 auto 22px auto"><tr>${digits}</tr></table>
+      <p style="margin:0 0 18px 0;text-align:center;font-size:13px;color:#74847a">Code: <span style="font-family:SFMono-Regular,Menlo,Consolas,monospace;font-weight:700;color:#10231a;letter-spacing:2px">${esc(code)}</span></p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 4px 0">${row("Account", opts.account)}${opts.ip ? row("From IP", opts.ip) : ""}</table>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:20px"><tr><td style="background:#fff6e5;border:1px solid #f1dcae;border-radius:12px;padding:14px 16px;font-size:13px;color:#6b5320">
+        <b>Not you or your staff?</b> Do not share this code — and change the panel password now: somebody knows it.
+      </td></tr></table>`;
+  const text = [
+    `${storeRaw} admin panel sign-in code: ${code}`,
+    "",
+    `Type this code to finish signing in. It expires in ${minutes} minutes.`,
+    `Account: ${opts.account}`,
+    ...(opts.ip ? [`From IP: ${opts.ip}`] : []),
+    "",
+    "Not you or your staff? Do not share this code, and change the panel password now: somebody knows it.",
+  ].join("\n");
+  return { subject, html: brandEmail(inner, { preheader: `${code} — admin panel sign-in code. Expires in ${minutes} minutes.`, title: subject }), text };
+}
+
 /** Plain-text twin of an HTML email (for the multipart/alternative part). */
 export function emailText(html: string): string {
   return html

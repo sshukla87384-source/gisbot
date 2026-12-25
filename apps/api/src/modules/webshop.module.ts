@@ -70,6 +70,10 @@ import {
   submitResellerApplication,
   pendingInputsForUser,
   submitCustomerInput,
+  binanceQrWords,
+  cryptoQrWords,
+  upiQrWords,
+  type QrCardWords,
 } from "@gis/core";
 import { loadConfig } from "@gis/config";
 import { isCoreError } from "@gis/shared";
@@ -202,18 +206,23 @@ async function binanceWebInfo(): Promise<{ enabled: boolean; link: string | null
   const link = (await getPaymentRails().catch(() => null))?.binancePayLink ?? null;
   if (!link) return { enabled: true, link: null, qr: null };
   const redis = getRedis();
-  const ck = `binqr:${createHash("sha256").update(link).digest("hex").slice(0, 16)}`;
+  // "binqr2": the picture is the branded card now — never serve an older plain one from the cache.
+  const ck = `binqr2:${createHash("sha256").update(link).digest("hex").slice(0, 16)}`;
   let qr = await redis.get(ck).catch(() => null);
-  if (!qr) { qr = await qrImage(link); if (qr) await redis.set(ck, qr, "EX", 86_400).catch(() => undefined); }
+  if (!qr) { qr = await qrImage(link, binanceQrWords()); if (qr) await redis.set(ck, qr, "EX", 86_400).catch(() => undefined); }
   return { enabled: true, link, qr };
 }
 
-/** The QR picture comes from the bot (it has the QR library). Null when it can't. */
-async function qrImage(uri: string): Promise<string | null> {
+/**
+ * The QR picture comes from the bot (it has the QR library and draws the
+ * store's branded card — the same one it sends in Telegram). `words` are the
+ * label, amount and help line on the card. Null when it can't.
+ */
+async function qrImage(uri: string, words: QrCardWords = {}): Promise<string | null> {
   try {
     const key = createHash("sha256").update(`qr|${loadConfig().BOT_TOKEN}`).digest("hex");
     const r = await fetch(`${(process.env.BOT_INTERNAL_URL ?? "http://bot:8081").replace(/\/+$/, "")}/internal/qr`, {
-      method: "POST", headers: { "content-type": "application/json", "x-qr-key": key }, body: JSON.stringify({ text: uri }), signal: AbortSignal.timeout(5000),
+      method: "POST", headers: { "content-type": "application/json", "x-qr-key": key }, body: JSON.stringify({ text: uri, ...words }), signal: AbortSignal.timeout(5000),
     });
     if (!r.ok) return null;
     const j = (await r.json()) as { png?: string };
@@ -729,7 +738,7 @@ export class WebShopController {
     const payee = r.payee || loadConfig().STORE_NAME;
     // The order number rides along as the note; the AMOUNT is what identifies the payment.
     const uri = `upi://pay?pa=${encodeURIComponent(r.upiId)}&pn=${encodeURIComponent(payee)}&am=${r.rupees}&cu=INR&tn=${encodeURIComponent(r.orderNumber)}&tr=${encodeURIComponent(r.orderNumber.replace(/[^A-Za-z0-9]/g, ""))}`;
-    return { ...r, payee, uri, qr: await qrImage(uri) };
+    return { ...r, payee, uri, qr: await qrImage(uri, upiQrWords(r.rupees)) };
   }
 
   /** 🇮🇳 The page of a customer who is paying by UPI asks here: look at the merchant account now, then report the order. */
@@ -834,7 +843,7 @@ export class WebShopController {
     if (!b.success || !lines) throw new ApiError(400, "VALIDATION", "Bad request — please reload the page.");
     const r = await webCryptoCheckout({ id: user.id, currency: user.currency }, lines, b.data.network, b.data.useWallet === true);
     if (!r.ok) throw new ApiError(400, r.reason.toUpperCase(), r.message);
-    return { ...r, qr: await qrImage(r.address) };
+    return { ...r, qr: await qrImage(r.address, cryptoQrWords(r.asset, r.chain, r.amount, Boolean(r.memo))) };
   }
 
   /** 🌐 Where does this order's crypto payment stand? Asking also settles it the moment it is in. */
@@ -866,7 +875,7 @@ export class WebShopController {
         id: t.topupId, address: t.payAddress, amount: t.payAmount, asset: t.networkInfo.asset, chain: t.networkInfo.chain,
         memo: t.payinExtraId, expiresAt: t.expiresAt, owedMinor: t.owedMinor, currency: t.currency, confirmations: t.confirmations ?? null,
         // A fresh address per payment → a unique QR per payment.
-        qr: await qrImage(t.payAddress),
+        qr: await qrImage(t.payAddress, cryptoQrWords(t.networkInfo.asset, t.networkInfo.chain, t.payAmount, Boolean(t.payinExtraId))),
       };
     } catch (e) {
       if (isCoreError(e)) throw new ApiError(400, e.code, e.message);
@@ -971,7 +980,7 @@ export class WebShopController {
     const payMinor = intent?.inrMinor ?? minor;
     const rupees = (payMinor / 100).toFixed(2);
     const uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`WALLET-${user.id.slice(-6)}`)}&tr=${encodeURIComponent(`W${Date.now().toString(36).toUpperCase()}${randomBytes(3).toString("hex").toUpperCase()}`)}`;
-    const [rate, wallet, qr] = await Promise.all([getInrPerUsdt(), getWallet(user.id).catch(() => null), qrImage(uri)]);
+    const [rate, wallet, qr] = await Promise.all([getInrPerUsdt(), getWallet(user.id).catch(() => null), qrImage(uri, upiQrWords(rupees))]);
     await getRedis().set(`webupi:${user.id}`, JSON.stringify({ minor: payMinor, at: intent?.at ?? Date.now() }), "EX", 3600);
     const inrWallet = wallet?.currency === "INR";
     return {

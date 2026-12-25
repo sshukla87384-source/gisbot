@@ -427,7 +427,7 @@ input[type=checkbox]{accent-color:var(--forest);width:17px;height:17px}
 .secure .i{width:14px;height:14px}
 .bincard{text-align:center}
 .bincard .amt{font:700 36px/1.15 var(--display);letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin:6px 0 10px}
-.bincard img.qr,img.qr{width:204px;height:204px;border-radius:18px;background:#fff;border:1px solid var(--line);padding:9px;margin:12px auto 8px;display:block}
+.bincard img.qr,img.qr{width:min(100%,268px);height:auto;border-radius:22px;background:#fff;margin:12px auto 10px;display:block;box-shadow:0 10px 26px rgba(16,35,26,.16)}
 .steps4{text-align:left;margin:14px 0;padding:15px 17px 15px 36px;border-radius:16px;border:1px solid var(--line);background:var(--bg);font-size:14px;line-height:1.55;color:var(--tx2)}
 .steps4 li{margin:5px 0}.steps4 b{color:var(--tx)}
 .waitln{display:flex;align-items:center;justify-content:center;gap:9px;margin:14px 0 4px;font-size:14.5px;font-weight:600}
@@ -1712,7 +1712,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     };
   }
   function upiCard(r){
-    var h = '<div style="text-align:center">' + (r.qr ? '<img src="' + r.qr + '" alt="UPI QR" class="qr" style="width:220px;height:220px">' : "")
+    var h = '<div style="text-align:center">' + (r.qr ? '<img src="' + r.qr + '" alt="UPI QR" class="qr">' : "")
       + '<p class="sub">Scan in GPay / PhonePe / Paytm — the amount is pre-filled.</p>'
       + (onPhone() ? '<a class="btn ghost block" href="' + esc(r.uri) + '" style="margin:10px 0">' + I("phone") + 'Open my UPI app</a>' : "") + '</div>'
       + '<div class="kv"><div class="l">Amount</div><div class="v"><code>₹' + esc(r.rupees) + '</code>' + copyBtn(r.rupees) + '</div></div>'

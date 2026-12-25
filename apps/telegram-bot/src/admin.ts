@@ -5582,7 +5582,7 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
         "🌐 <b>Your website</b>",
         "Shown as <b>🌐 Shop on our website</b> in the menu, in the quick bar, and on every product that has no link of its own.",
         cur ? `\nNow: ${escapeHtml(cur)}` : "\nNot set.",
-        "\nSend the link (e.g. <code>https://getitsasta.cloud</code>), or <code>-</code> to remove it.",
+        "\nSend the link (e.g. <code>https://yourshop.com</code>), or <code>-</code> to remove it.",
       ].join("\n"));
       return;
     }
@@ -6117,7 +6117,7 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
     }
     case "webpass":
       ctx.session.awaiting = "admin_web_email";
-      await askStep(ctx, "🔐 <b>Reset web admin login</b>\nSend the <b>email</b> for the web panel login (e.g. <code>admin@getitsasta.cloud</code>):");
+      await askStep(ctx, "🔐 <b>Reset web admin login</b>\nSend the <b>email</b> for the web panel login (e.g. <code>you@gmail.com</code>):");
       return;
     case "chpass":
       ctx.session.awaiting = "admin_newpass";
@@ -6738,7 +6738,7 @@ export async function handleAdminText(ctx: Ctx, awaiting: NonNullable<Ctx["sessi
   }
   if (awaiting === "admin_web_email") {
     const email = text.trim().toLowerCase();
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { await askStep(ctx, "Please send a valid email, e.g. admin@getitsasta.cloud"); ctx.session.awaiting = "admin_web_email"; return true; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { await askStep(ctx, "Please send a valid email, e.g. you@gmail.com"); ctx.session.awaiting = "admin_web_email"; return true; }
     ctx.session.webAdminEmail = email;
     ctx.session.awaiting = "admin_web_pass";
     await askStep(ctx, "🔐 Now send the <b>new password</b> (at least 12 characters). Your message will be deleted after.");

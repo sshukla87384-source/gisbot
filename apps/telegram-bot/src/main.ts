@@ -7,7 +7,7 @@ import { createBot } from "./bot.js";
 import { setDynamicEmojis } from "./emoji.js";
 import { consoleKeyOk, runAdminConsole } from "./console.js";
 import { createHash as qrHash, timingSafeEqual as qrEq } from "node:crypto";
-import QRCode from "qrcode";
+import { paymentQrPng } from "./brand-qr.js";
 import { installLogRedaction } from "@gis/shared";
 
 // Scrub secrets (tokens, keys, decrypted values) from every log line before anything else runs.
@@ -95,11 +95,15 @@ async function main(): Promise<void> {
         req.on("data", (c: string) => { body += c; if (body.length > 4096) req.destroy(); });
         req.on("end", () => {
           void (async () => {
-            const text = String((JSON.parse(body) as { text?: string }).text ?? "");
+            const input = JSON.parse(body) as { text?: string; tag?: unknown; amount?: unknown; note?: unknown };
+            const text = String(input.text ?? "");
+            // The words on the card: short, plain text only.
+            const word = (v: unknown, max: number): string | undefined => (typeof v === "string" && v.trim() ? v.replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max) : undefined);
             // UPI pay links, Binance links, or a crypto address (letters/digits, optional "chain:" prefix).
             const ok = /^upi:\/\/pay\?/.test(text) || /^https:\/\/([a-z0-9-]+\.)?binance\.(com|me)\//i.test(text) || /^([a-z]{2,12}:)?[A-Za-z0-9_-]{20,128}$/.test(text);
             if (!ok || text.length > 1024) { res.writeHead(400); res.end(); return; }
-            const png = await QRCode.toBuffer(text, { width: 512, margin: 2, color: { dark: "#000000", light: "#FFFFFF" } });
+            // The store's own QR card — the same picture the bot sends.
+            const png = await paymentQrPng(text, { title: config.STORE_NAME, tag: word(input.tag, 24), amount: word(input.amount, 32), note: word(input.note, 64) });
             res.writeHead(200, { "content-type": "application/json" });
             res.end(JSON.stringify({ png: `data:image/png;base64,${png.toString("base64")}` }));
           })().catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } });

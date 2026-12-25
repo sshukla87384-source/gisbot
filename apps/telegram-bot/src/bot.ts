@@ -157,6 +157,9 @@ import {
   setStoreDefaultPrice,
   type DeliveredSecret,
   getMaintenance,
+  binanceQrWords,
+  cryptoQrWords,
+  upiQrWords,
 } from "@gis/core";
 import type { Currency } from "@gis/database";
 import {
@@ -169,7 +172,7 @@ import {
   parseCb,
 } from "@gis/shared";
 import { Bot, GrammyError, InlineKeyboard, InputFile, session } from "grammy";
-import QRCode from "qrcode";
+import { paymentQrPng, type BrandQrOptions } from "./brand-qr.js";
 import type { Ctx } from "./ctx.js";
 import { redisSessionStorage } from "./session.js";
 import { flowEnd, flowRemember, flowSetCard, flowStart, flowStep } from "./flow.js";
@@ -673,6 +676,23 @@ export function createBot(): Bot<Ctx> {
   };
 
   /**
+   * A payment card WITH its QR: a photo whose caption is the card. The message
+   * it replaces (the summary the customer tapped) goes once the photo is out.
+   * Returns undefined when the photo could not be sent (a caption over
+   * Telegram's limit, say) — the caller then shows the plain text card instead.
+   */
+  const sendQrCard = async (ctx: Ctx, qrText: string, words: BrandQrOptions, file: string, caption: string, kb: InlineKeyboard, replace = true): Promise<{ message_id: number } | undefined> => {
+    try {
+      const png = await paymentQrPng(qrText, words);
+      const msg = await ctx.replyWithPhoto(new InputFile(png, file), { caption, parse_mode: "HTML", reply_markup: kb });
+      if (replace) await ctx.deleteMessage().catch(() => undefined);
+      return msg;
+    } catch {
+      return undefined;
+    }
+  };
+
+  /**
    * The crypto payment card: a unique address, the exact amount, the network,
    * and a QR of the address. One per payment; the flow helpers keep it as the
    * anchor until the payment settles.
@@ -708,7 +728,7 @@ export function createBot(): Bot<Ctx> {
     if (isTopup) kb.text("✖️ Cancel", cb("wal", "view")).text("🏠 Menu", "mnu:homenew");
     else kb.text("✖️ Cancel", cb("ord", "cryptocancel", card.refId)).text("🏠 Menu", "mnu:homenew");
     try {
-      const png = await QRCode.toBuffer(card.payAddress, { width: 512, margin: 2, color: { dark: "#000000", light: "#FFFFFF" } });
+      const png = await paymentQrPng(card.payAddress, { title: config.STORE_NAME, ...cryptoQrWords(net.asset, net.chain, card.payAmount, Boolean(card.payinExtraId)) });
       return await ctx.replyWithPhoto(new InputFile(png, "crypto-pay.png"), { caption, parse_mode: "HTML", reply_markup: kb });
     } catch {
       return ctx.reply(caption, { parse_mode: "HTML", reply_markup: kb }).catch(() => undefined);
@@ -1452,7 +1472,7 @@ export function createBot(): Bot<Ctx> {
       // is the one thing that stays on screen until the UTR is in.
       const card = await (async () => {
         try {
-          const png = await QRCode.toBuffer(uri, { width: 512, margin: 2, color: { dark: "#000000", light: "#FFFFFF" } });
+          const png = await paymentQrPng(uri, { title: config.STORE_NAME, ...upiQrWords(rupees) });
           return await ctx.replyWithPhoto(new InputFile(png, "upi-topup.png"), { caption, parse_mode: "HTML", reply_markup: kb });
         } catch {
           return ctx.reply(caption, { parse_mode: "HTML", reply_markup: kb });
@@ -2450,9 +2470,7 @@ export function createBot(): Bot<Ctx> {
           ctx.session.payRetries = 0;
           // Arm the paste right away: the next message they send is treated as the Order ID.
           ctx.session.awaiting = "binance_txnid";
-          const bzCard = await editCard(
-            ctx,
-            [
+          const bzText = [
               `🟡 <b>Pay via Binance Pay</b>`,
               `🧾 Order <b>${bz.orderNumber}</b>`,
               "",
@@ -2466,6 +2484,7 @@ export function createBot(): Bot<Ctx> {
               "",
               `🧮 Order value: <b>${fmt(bz.totalMinor, bz.currency)}</b>`,
               "",
+              ...(bzLink ? ["📷 <b>Scan the QR</b> with the Binance app — or tap <b>Pay in Binance app</b> on this phone.", ""] : []),
               "📋 Tap the buttons below to copy the amount and the Pay ID — paste them straight into Binance.",
               "",
               "⚠️ Send the <b>exact</b> amount, then paste your Binance <b>Order ID</b> here — that is how the payment is confirmed.",
@@ -2475,8 +2494,8 @@ export function createBot(): Bot<Ctx> {
               "<i>The Order ID is on your Binance payment receipt.</i>",
               "",
               "⚠️ Problem or error? Tap <b>I have paid — need help</b> and our team takes over.",
-            ].join("\n"),
-            (() => {
+            ].join("\n");
+          const bzKb = (() => {
               const k = new InlineKeyboard()
                 .copyText(`📋 Copy amount — ${bz.binanceAmount} ${bz.binanceAsset}`, bz.binanceAmount)
                 .row()
@@ -2492,8 +2511,12 @@ export function createBot(): Bot<Ctx> {
               // Menu opens in a NEW message: editing it in place wiped the
               // amount and Pay ID the customer still needed.
               .text("✖️ Cancel", cb("ord", "cryptocancel", bz.orderId))
-              .text("🏠 Menu", "mnu:homenew"),
-          );
+              .text("🏠 Menu", "mnu:homenew");
+          // With a pay link there is something to scan: the card goes out as the
+          // store's QR picture. Without one (or if the photo fails) — the text card.
+          const bzCard = (bzLink
+            ? await sendQrCard(ctx, bzLink, { title: config.STORE_NAME, ...binanceQrWords(`${bz.binanceAmount} ${bz.binanceAsset}`) }, "binance-pay.png", bzText, bzKb)
+            : undefined) ?? (await editCard(ctx, bzText, bzKb));
           // Remember whatever message the card ENDED UP in, so whatever finishes
           // the order can take it out of the chat. Remembering the tapped message
           // was wrong whenever the card had to be re-sent (a photo product card
@@ -2709,7 +2732,7 @@ export function createBot(): Bot<Ctx> {
             .text("✖️ Cancel", "ord:upicancel")
             .text("🏠 Menu", "mnu:homenew");
           try {
-            const png = await QRCode.toBuffer(upiUri, { width: 512, margin: 2, color: { dark: "#000000", light: "#FFFFFF" } });
+            const png = await paymentQrPng(upiUri, { title: config.STORE_NAME, ...upiQrWords(amountRupees) });
             const qrMsg = await ctx.replyWithPhoto(new InputFile(png, "upi-qr.png"), {
               caption,
               parse_mode: "HTML",
@@ -3022,13 +3045,15 @@ export function createBot(): Bot<Ctx> {
             break;
           }
           const upiDep = user.currency === "INR" && (await upiOffered()).ok;
-          const depositCard = await ctx.reply(
-            [
+          const depLink = (await getPaymentRails().catch(() => null))?.binancePayLink ?? null;
+          const depText = [
               "💳 <b>Add funds to your Wallet — Binance (USDT)</b>",
               "━━━━━━━━━━━━━━━━━━━━",
               "Deposit <b>any amount</b> — it is credited to your wallet automatically after we verify your Order ID.",
               "",
-              "<b>Step 1.</b> Open the <b>Binance</b> app → <b>Pay</b> → <b>Send</b>.",
+              ...(depLink
+                ? ["<b>Step 1.</b> Scan the QR with the <b>Binance</b> app — or tap <b>Pay in Binance app</b> on this phone. (By hand: <b>Pay</b> → <b>Send</b>.)"]
+                : ["<b>Step 1.</b> Open the <b>Binance</b> app → <b>Pay</b> → <b>Send</b>."]),
               "<b>Step 2.</b> Send USDT to our Binance UID:",
               `        👉 <code>${uid}</code>  (tap to copy)`,
               "<b>Step 3.</b> Enter the amount you want to deposit and confirm the transfer.",
@@ -3037,16 +3062,19 @@ export function createBot(): Bot<Ctx> {
               "",
               "✅ We read the exact USDT amount you sent and credit your wallet instantly.",
               "⚠️ Send only <b>USDT</b>. Each Order ID can be used once.",
-            ].join("\n"),
-            {
-              parse_mode: "HTML",
-              reply_markup: new InlineKeyboard()
-                .copyText(`📋 Copy Binance Pay ID — ${uid}`, String(uid)).row()
+            ].join("\n");
+          const depKb = new InlineKeyboard()
+                .copyText(`📋 Copy Binance Pay ID — ${uid}`, String(uid)).row();
+          if (depLink) depKb.url("⚡ Pay in Binance app", depLink).row();
+          depKb
                 .text("✅ I have deposited — enter Order ID", "wal:freetxn").row()
                 .add(...(upiDep ? [{ text: "🇮🇳 Add INR via UPI (🕐 manual approval)", callback_data: "wal:topupinr" }] : [])).row()
-                .text("🏠 Menu", "mnu:home"),
-            },
-          );
+                .text("🏠 Menu", "mnu:home");
+          // With a pay link the card carries the store's QR; the wallet screen
+          // the customer tapped stays where it is, as it always did here.
+          const depositCard = (depLink
+            ? await sendQrCard(ctx, depLink, { title: config.STORE_NAME, ...binanceQrWords() }, "binance-deposit.png", depText, depKb, false)
+            : undefined) ?? (await ctx.reply(depText, { parse_mode: "HTML", reply_markup: depKb }));
           // The deposit card is the anchor of this conversation until the
           // Order ID is verified.
           await flowStart(ctx, depositCard);

@@ -171,7 +171,7 @@ async function supFetch(s: SupplierRow, path: string, init: RequestInit = {}, re
   let last: Response | null = null;
   for (const url of urlCandidates(s.baseUrl, path)) {
     if (ctx && expired(ctx) && last) break;
-    const res = await keyFetch(withKeyParam(url, style, key), { ...init, headers, signal: reqSignal(ctx) });
+    const res = await keyFetch(withKeyParam(url, style, key), { ...init, headers, signal: init.signal ?? reqSignal(ctx) });
     if (res.status === 401 || res.status === 403) {
       // Wrong style, not a wrong key: find the right one ONCE per attempt, then
       // retry. If no style works the key itself is wrong — say so and stop,
@@ -1167,7 +1167,7 @@ export async function getSupplierBalance(s: SupplierRow, budgetMs = 12_000): Pro
   // Bounded like the product probe: 10 paths × 8 s each, plus auth
   // re-detection on every one, used to add a minute to every Test.
   const ctx = newCtx(budgetMs);
-  const fields = ["balance", "amount", "credit", "wallet", "funds", "balance_usd", "balance_usdt", "credits"];
+  const fields = ["balance", "wallet_balance", "walletBalance", "amount", "credit", "wallet", "funds", "balance_usd", "balance_usdt", "credits"];
   // The documented path first, then the spellings seen in the wild — a shop
   // that reports the balance from GET /api/v1/me had no chance under "/balance".
   const docCfg = (s.docsConfig ?? null) as DocsConfig | null;
@@ -1242,6 +1242,16 @@ function structuredDelivered(j: any): string[] | null {
       }).filter((v) => v.length > 0);
       if (vals.length > 0) return [...new Set(vals)];
     }
+    // The delivered units as a bare list of STRINGS, under a name that elsewhere
+    // means the catalogue (a vendor answering {"products":["user:pass", …]}, and
+    // "delivered_products" on its order lookup). Strings only: a list of product
+    // OBJECTS is a catalogue, never a delivery.
+    for (const name of ["delivered_products", "deliveredProducts", "delivered_items", "deliveredItems", "products"]) {
+      const arr = (h as Record<string, unknown>)[name];
+      if (!Array.isArray(arr) || arr.length === 0 || !arr.every((el) => typeof el === "string")) continue;
+      const vals = (arr as string[]).map((el) => el.trim()).filter((v) => v.length > 0);
+      if (vals.length > 0) return [...new Set(vals)];
+    }
   }
   return null;
 }
@@ -1299,6 +1309,75 @@ function supplierRejection(j: unknown): string | null {
     }
   }
   return null;
+}
+
+/** The vendor's own words for a refusal — {"error":"…"}, {"error":{"message"}}, {"message"}, {"detail"} — else the body itself. */
+function vendorErrorText(j: unknown, raw: string): string {
+  if (j && typeof j === "object") {
+    const o = j as Record<string, unknown>;
+    const e = o.error && typeof o.error === "object" ? (o.error as Record<string, unknown>) : null;
+    const hit = [typeof o.error === "string" ? o.error : null, e?.message, e?.code, o.message, o.detail, o.reason, o.msg]
+      .find((v): v is string => typeof v === "string" && v.trim() !== "");
+    if (hit) return hit.replace(/\s+/g, " ").trim().slice(0, 200);
+  }
+  return raw.replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+/**
+ * A refusal that asking again will not change: our balance with the vendor is
+ * too low, it has no stock, it has no such product. (`ref` is the product id we
+ * sent: "Unknown service_id S_19" is the vendor saying it has no S_19, while
+ * "Unknown service_id None" is it not having read our field at all.)
+ */
+function hardRefusal(text: string, ref: string): boolean {
+  if (/insufficient|not enough (?:balance|funds|credit|money)|low balance|balance (?:is )?(?:too )?low/i.test(text)) return true;
+  if (/out of stock|sold out|no stock|not in stock|stock (?:is )?(?:empty|finished|over)|only \d+ [^.]{0,40}available|no pricing tier/i.test(text)) return true;
+  return Boolean(ref) && text.includes(ref) && /unknown|not found|invalid|does(?: not|n't) exist|no such/i.test(text);
+}
+
+/** The vendor tried, could not, and says it charged nothing — worth asking once more, unchanged. */
+const softRefusal = (text: string): boolean => /not (?:been )?(?:deducted|charged)|nothing was charged|could not be completed/i.test(text);
+
+/** How long a 429 asks us to wait, in seconds (0 = it does not say). */
+function retryAfterSeconds(res: Response, body: string): number {
+  let fromBody = 0;
+  try {
+    const j = JSON.parse(body) as { error?: { retry_after_seconds?: unknown } | string; retry_after_seconds?: unknown; retry_after?: unknown };
+    const v = (j.error && typeof j.error === "object" ? j.error.retry_after_seconds : undefined) ?? j.retry_after_seconds ?? j.retry_after;
+    if (typeof v === "number" && Number.isFinite(v)) fromBody = v;
+  } catch { /* a plain page */ }
+  const header = Number(res.headers.get("retry-after") ?? 0);
+  const n = fromBody > 0 ? fromBody : Number.isFinite(header) ? header : 0;
+  return n > 0 ? n : 0;
+}
+
+/** A request that certainly never reached the vendor's application: no route to it, no connection, a bad certificate. */
+function neverSent(e: unknown): boolean {
+  const err = e as { cause?: { code?: unknown }; code?: unknown; message?: unknown } | null;
+  const code = String(err?.cause?.code ?? err?.code ?? "");
+  if (/^(ECONNREFUSED|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|UND_ERR_CONNECT_TIMEOUT|CERT_|DEPTH_ZERO_SELF_SIGNED_CERT|SELF_SIGNED_CERT_IN_CHAIN|UNABLE_TO_VERIFY_LEAF_SIGNATURE|ERR_TLS_CERT_ALTNAME_INVALID)/.test(code)) return true;
+  return /redirected to another site|redirected too many times/i.test(String(err?.message ?? ""));
+}
+
+/**
+ * Tell the owner BEFORE the balance with a vendor runs out. A vendor that
+ * reports what is left after each order (new_balance) and what the order cost
+ * gives us everything needed: under three more orders like this one → one
+ * warning per 12 hours. Out of balance means every order refused and refunded.
+ */
+function warnLowBalance(s: SupplierRow, j: unknown): void {
+  if (!j || typeof j !== "object") return;
+  const left = pickNum(j, ["new_balance", "newBalance", "balance_after", "remaining_balance", "wallet_balance"]);
+  const cost = pickNum(j, ["total_cost", "totalCost", "charged", "total", "amount"]);
+  if (left === null || cost === null || cost <= 0 || left >= cost * 3) return;
+  void (async () => {
+    const first = await getRedis().set(`suplow:${s.id}`, "1", "EX", 12 * 3600, "NX").catch(() => null);
+    if (first !== "OK") return;
+    const name = s.name.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    await enqueueAdminAlert(
+      `💰 <b>${name}: your balance with this supplier is running low</b>\nLeft after the last order: <b>${left}</b> — enough for about ${Math.max(0, Math.floor(left / cost))} more like it.\nTop it up now: once it is used up, every order of this supplier's products is refused and refunded.`,
+    ).catch(() => undefined);
+  })();
 }
 
 export async function placeSupplierOrder(
@@ -1393,6 +1472,240 @@ export async function placeSupplierOrder(
     }
   }
 
+  type Placed = { ok: boolean; keys: string[]; reason?: string; raw?: string; rejected?: boolean };
+  const docCfg = (s.docsConfig ?? null) as DocsConfig | null;
+  // A vendor whose catalogue came from a REST path ("/api/v1/products") is a
+  // REST vendor: it is asked at its REST order endpoint FIRST. The six
+  // "?action=…" probes below are for single-endpoint APIs; sent to a REST
+  // vendor they only burned its per-second allowance right before the real
+  // order (warzoneshop.in: 3 requests a second, then 429 — which was read as a
+  // refusal, refunded the customer and paused the product).
+  const rest = typeof docCfg?.productsPath === "string" && docCfg.productsPath.startsWith("/");
+
+  // Strategy B — conventional REST.
+  //
+  // Where to ask: the path the vendor documents, or the one that worked last
+  // time (it is remembered after the first order, so later orders are ONE
+  // request); otherwise the spellings in the wild — `/orders` and `/order`
+  // (arrsnetworkzone.in and warzoneshop.in: POST /api/v1/order, singular) —
+  // first with the version prefix the catalogue was found under.
+  //
+  // What must never happen: buying the same order line twice. Most vendors have
+  // no idempotency ("the same request sent twice buys twice"), so
+  //  · once the vendor has given this line an order id, later attempts only
+  //    READ that order;
+  //  · when a request went out and no answer came back (timeout, 502), it is
+  //    not sent again — the outcome is unknown, and an admin is told.
+  const restOrder = async (): Promise<Placed | null> => {
+    const redis = getRedis();
+    const oidKey = `supoid:${extId}`;
+    const unkKey = `supunk:${extId}`;
+    const prefix = docCfg?.productsPath?.match(/^((?:\/api)?\/v\d+)\//)?.[1] ?? "";
+    const orderPaths = [...new Set([docCfg?.orderPath, ...(prefix ? [`${prefix}/orders`, `${prefix}/order`] : []), "/orders", "/order"].filter((x): x is string => !!x).map((x) => (x.startsWith("/") ? x : `/${x}`)))];
+
+    // 1) This line already has an order at the vendor: read it, never buy again.
+    const known = await redis.get(oidKey).catch(() => null);
+    if (known) {
+      let k: { id?: string; path?: string } = {};
+      try { k = JSON.parse(known) as typeof k; } catch { /* treat as unknown */ }
+      if (k.id) {
+        const rec = await lookupSupplierOrderRest(s, k.path ?? orderPaths[0] ?? "/orders", k.id, excl);
+        if (rec.keys.length > 0) return { ok: true, keys: rec.keys, raw: rec.raw };
+        if (rec.failed) {
+          await redis.del(oidKey).catch(() => undefined);
+          return { ok: false, keys: [], reason: `REJECTED: vendor order ${k.id} — ${rec.failed}`, raw: rec.raw, rejected: true };
+        }
+        return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw: rec.raw || `vendor order ${k.id}: no items yet` };
+      }
+    }
+    // 2) An earlier request for this line was never answered. A vendor that has
+    //    shown it de-duplicates repeats may be asked again; any other is only
+    //    looked up (by our idempotency key, where the vendor offers that).
+    const pending = docCfg?.idempotent === true ? null : await redis.get(unkKey).catch(() => null);
+    if (pending) {
+      let u: { path?: string; reason?: string } = {};
+      try { u = JSON.parse(pending) as typeof u; } catch { /* keep defaults */ }
+      const rec = await lookupByIdempotency(s, u.path ?? orderPaths[0] ?? "/orders", extId, excl);
+      if (rec.keys.length > 0) return { ok: true, keys: rec.keys, raw: rec.raw };
+      return { ok: false, keys: [], reason: u.reason === "ACCEPTED_NO_KEY" ? "ACCEPTED_NO_KEY" : "UNKNOWN_OUTCOME", raw: rec.raw || "the earlier order request was never answered — not sent again" };
+    }
+    const markUnknown = async (path: string, reason: "UNKNOWN_OUTCOME" | "ACCEPTED_NO_KEY"): Promise<void> => {
+      await redis.set(unkKey, JSON.stringify({ path, reason, at: Date.now() }), "EX", 2 * 86_400).catch(() => undefined);
+    };
+    /** The path that actually answered, version prefix included, relative to the base URL. */
+    const pathOf = (res: Response, fallback: string): string => {
+      try {
+        const u = new URL(res.url);
+        const base = new URL(s.baseUrl);
+        const basePath = base.pathname.replace(/\/+$/, "");
+        if (u.host === base.host && u.pathname.startsWith(basePath)) return u.pathname.slice(basePath.length) || fallback;
+      } catch { /* keep the probed path */ }
+      return fallback;
+    };
+    const learn = (path: string, body: "full" | "min"): void => {
+      if (docCfg?.orderPath === path && docCfg?.orderBody === body) return;
+      void mergeDocsConfig(s.id, { orderPath: path, orderBody: body });
+    };
+
+    const fullBody = { product_id: pid, productId: pid, service_id: pid, serviceId: pid, id: pid, quantity: qty, qty, external_order_id: extId, externalOrderId: extId };
+    const minBody = { product_id: pid, qty, quantity: qty };
+    let answered = false; // some order endpoint gave a real answer (not 404/405)
+    let networkTrouble = false;
+    for (const orderPath of orderPaths) {
+      let sent = false;
+      try {
+        // 30 s, not the 8 s of a probe: an order the vendor is still working on
+        // when we hang up is exactly the "was it bought?" case to avoid.
+        const post = (body: Record<string, unknown>, key = extId): Promise<Response> => {
+          sent = true;
+          return supFetch(s, orderPath, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(30_000),
+          });
+        };
+        let shape: "full" | "min" = docCfg?.orderBody === "min" ? "min" : "full";
+        let res = await post(shape === "min" ? minBody : fullBody);
+        let text = await res.text().catch(() => "");
+        // "Slow down" for a second or two is not a refusal: wait as asked and
+        // ask again. (It used to refund the customer and pause the product.)
+        for (let n = 0; res.status === 429 && n < 3; n++) {
+          const wait = retryAfterSeconds(res, text);
+          if (wait > 5) break;
+          await new Promise((r) => setTimeout(r, Math.max(1, wait) * 1000 + 300));
+          res = await post(shape === "min" ? minBody : fullBody);
+          text = await res.text().catch(() => "");
+        }
+        if (res.status === 404 || res.status === 405) { lastReason = `${res.status} ${orderPath}`; continue; }
+        answered = true;
+        let errJson: unknown = null; try { errJson = JSON.parse(text); } catch { /* not JSON */ }
+        let said = vendorErrorText(errJson, text);
+        // A 400 means nothing was performed.
+        let firstRefusal = "";
+        if (res.status === 400) {
+          if (hardRefusal(said, String(pid))) {
+            // No balance / no stock / no such product: the vendor's own words, at once.
+            learn(pathOf(res, orderPath), shape);
+            return { ok: false, keys: [], reason: `REJECTED: ${said}`, raw: text.slice(0, 500), rejected: true };
+          }
+          if (softRefusal(said)) {
+            // It tried and gave up without charging: the 60 s sweep asks once more.
+            learn(pathOf(res, orderPath), shape);
+            return { ok: false, keys: [], reason: `400 ${said}`, raw: text.slice(0, 500) };
+          }
+          // Anything else may be a strict validator refusing our extra field
+          // names: once more with only the essentials — unless this vendor is
+          // already known to take the full request.
+          if (shape === "full" && docCfg?.orderBody !== "full") {
+            firstRefusal = text.slice(0, 160);
+            // A NEW idempotency key: the same key with a different body is answered
+            // "409 duplicate / idempotency conflict" by strict vendors — the 400
+            // means nothing was created, so a fresh key cannot double-buy.
+            shape = "min";
+            res = await post(minBody, `${extId}-r`);
+            text = await res.text().catch(() => "");
+            errJson = null; try { errJson = JSON.parse(text); } catch { /* not JSON */ }
+            said = vendorErrorText(errJson, text);
+          }
+        }
+        if (res.status === 404 || res.status === 405) { lastReason = `${res.status} ${orderPath}`; continue; }
+        lastRaw = text.slice(0, 500) || lastRaw;
+        const errCode = (((errJson as { error?: unknown } | null)?.error ?? null) as { code?: string; message?: string; retry_after_seconds?: number } | string | null);
+        const errObj = errCode && typeof errCode === "object" ? errCode : null;
+        if (res.status === 409 && errObj?.code && errObj.code !== "idempotency_key_conflict") {
+          // out_of_stock, insufficient_balance, pricing_error … — refused, nothing charged.
+          return { ok: false, keys: [], reason: `REJECTED: ${errObj.code}${errObj.message ? ` — ${errObj.message}` : ""}`, raw: lastRaw, rejected: true };
+        }
+        if (res.status === 429) {
+          // A long wait (minutes): nothing was bought, and the vendor does not want to hear from us for a while.
+          const wait = retryAfterSeconds(res, text);
+          const pretty = wait >= 90 ? `${Math.ceil(wait / 60)} min` : wait > 0 ? `${Math.ceil(wait)} s` : "";
+          return { ok: false, keys: [], reason: `REJECTED: ${errObj?.code ?? "rate_limited"}${pretty ? ` — the vendor asks to wait ${pretty}` : ""}`, raw: lastRaw, rejected: true };
+        }
+        if (res.status === 409) {
+          // Same idempotency key already used: the order exists upstream — fetch it.
+          // (And this vendor de-duplicates repeats: asking again is safe with it.)
+          if (docCfg?.idempotent !== true) void mergeDocsConfig(s.id, { idempotent: true });
+          const rec = await lookupByIdempotency(s, orderPath, extId, excl);
+          if (rec.keys.length > 0) return { ok: true, keys: rec.keys, raw: rec.raw };
+          if (!rest) {
+            const rec2 = await lookupSupplierOrder(s, extId, excl);
+            if (rec2.keys.length > 0) return { ok: true, keys: rec2.keys, raw: rec2.raw };
+          }
+          lastReason = "409 duplicate, and the order lookup returned no key";
+          break;
+        }
+        if (!res.ok) {
+          const rej = supplierRejection(errJson);
+          if (rej && res.status >= 400 && res.status < 500) return { ok: false, keys: [], reason: `REJECTED: ${rej}`, raw: lastRaw, rejected: true };
+          if (res.status >= 500 && res.status !== 503 && !softRefusal(said)) {
+            // 500 "Internal error", 502, 504: the request may have been carried out.
+            await markUnknown(pathOf(res, orderPath), "UNKNOWN_OUTCOME");
+            return { ok: false, keys: [], reason: "UNKNOWN_OUTCOME", raw: `${res.status} ${said}`.slice(0, 500) };
+          }
+          // Refused twice: the vendor's answer to the FULL request is the one that
+          // says what is wrong. The retry left fields out, so its error is about
+          // those ("Unknown service_id None") and used to be the only one reported.
+          lastReason = res.status === 400 && firstRefusal && firstRefusal !== text.slice(0, 160)
+            ? `400 ${firstRefusal} · retried with fewer fields: ${said.slice(0, 100)}`
+            : `${res.status} ${said.slice(0, 160)}`;
+          break;
+        }
+        // 2xx: this is the order endpoint and this body shape works — remember both.
+        const usedPath = pathOf(res, orderPath);
+        learn(usedPath, shape);
+        const { keys, json } = readKeys(text);
+        const oid = supplierOrderId(json);
+        // From here on this line HAS an order at the vendor: later attempts read it.
+        if (oid) await redis.set(oidKey, JSON.stringify({ id: oid, path: usedPath }), "EX", 14 * 86_400).catch(() => undefined);
+        if (keys.length > 0) {
+          warnLowBalance(s, json);
+          return { ok: true, keys, raw: lastRaw };
+        }
+        const rej = supplierRejection(json);
+        if (rej) {
+          await redis.del(oidKey).catch(() => undefined);
+          return { ok: false, keys: [], reason: `REJECTED: ${rej}`, raw: lastRaw, rejected: true };
+        }
+        if (oid) {
+          // Accepted, still processing. Poll the order by ITS id at the same REST
+          // path (GET /order/{id}) a few times.
+          const rec = await lookupSupplierOrderRest(s, usedPath, oid, excl);
+          if (rec.keys.length > 0) return { ok: true, keys: rec.keys, raw: rec.raw };
+          if (rec.failed) {
+            await redis.del(oidKey).catch(() => undefined);
+            return { ok: false, keys: [], reason: `REJECTED: vendor order ${oid} — ${rec.failed}`, raw: rec.raw, rejected: true };
+          }
+        } else {
+          // Accepted, with nothing to look it up by: asking again could buy a second one.
+          await markUnknown(usedPath, "ACCEPTED_NO_KEY");
+        }
+        if (!rest) {
+          const rec2 = await lookupSupplierOrder(s, extId, excl);
+          if (rec2.keys.length > 0) return { ok: true, keys: rec2.keys, raw: rec2.raw };
+        }
+        // The vendor ACCEPTED (2xx) — trying another path would buy a second one.
+        return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw: lastRaw };
+      } catch (e) {
+        const msg = String(e instanceof Error ? e.message : e).slice(0, 160);
+        if (!sent || neverSent(e)) { lastReason = msg; networkTrouble = true; continue; }
+        // The request left and no answer came back: it may have been bought.
+        await markUnknown(orderPath, "UNKNOWN_OUTCOME");
+        return { ok: false, keys: [], reason: "UNKNOWN_OUTCOME", raw: msg };
+      }
+    }
+    // Every path said "no such endpoint": let the caller try something else.
+    if (!answered && !networkTrouble) return null;
+    return { ok: false, keys: [], reason: lastReason || "NO_KEY_IN_RESPONSE", raw: lastRaw };
+  };
+
+  if (rest) {
+    const r = await restOrder();
+    if (r) return r;
+    // No REST order endpoint at all: fall back to the single-endpoint style.
+  }
+
   // Strategy A — action-style API: GET <base>?action=place_order&product_id=..&quantity=..&external_order_id=..
   for (const action of ["place_order", "order", "create_order", "buy", "purchase", "new_order"]) {
     try {
@@ -1429,82 +1742,9 @@ export async function placeSupplierOrder(
     } catch (e) { lastReason = String(e instanceof Error ? e.message : e).slice(0, 160); }
   }
 
-  // Strategy B — conventional REST. The path the vendor documents comes first
-  // (learnSupplierDocs records it and it was never read here), then the two
-  // spellings in the wild: `/orders` and `/order`. A shop such as
-  // arrsnetworkzone.in exposes POST /api/v1/order (singular) and answered 404
-  // to the only path this used to try.
-  const docCfg = (s.docsConfig ?? null) as DocsConfig | null;
-  const orderPaths = [...new Set([docCfg?.orderPath, "/orders", "/order"].filter((x): x is string => !!x).map((x) => (x.startsWith("/") ? x : `/${x}`)))];
-  for (const orderPath of orderPaths) {
-    try {
-      const post = (body: Record<string, unknown>, key = extId) => supFetch(s, orderPath, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-        body: JSON.stringify(body),
-      });
-      let res = await post({ product_id: pid, productId: pid, service_id: pid, serviceId: pid, id: pid, quantity: qty, qty, external_order_id: extId, externalOrderId: extId });
-      let text = await res.text().catch(() => "");
-      // A 400 means nothing was performed: a strict validator may refuse our
-      // extra field names, so try once more with only the essentials.
-      let firstRefusal = "";
-      if (res.status === 400) {
-        firstRefusal = text.slice(0, 160);
-        // A NEW idempotency key: the same key with a different body is answered
-        // "409 duplicate / idempotency conflict" by strict vendors — the 400
-        // means nothing was created, so a fresh key cannot double-buy.
-        res = await post({ product_id: pid, qty, quantity: qty }, `${extId}-r`);
-        text = await res.text().catch(() => "");
-      }
-      if (res.status === 404 || res.status === 405) { lastReason = `${res.status} ${orderPath}`; continue; }
-      lastRaw = text.slice(0, 500) || lastRaw;
-      let errJson: unknown = null; try { errJson = JSON.parse(text); } catch { /* not JSON */ }
-      const errCode = ((errJson as { error?: { code?: string; message?: string; retry_after_seconds?: number } } | null)?.error ?? null);
-      if (res.status === 409 && errCode?.code && errCode.code !== "idempotency_key_conflict") {
-        // out_of_stock, insufficient_balance, pricing_error … — refused, nothing charged.
-        return { ok: false, keys: [], reason: `REJECTED: ${errCode.code}${errCode.message ? ` — ${errCode.message}` : ""}`, raw: lastRaw, rejected: true };
-      }
-      if (res.status === 429) {
-        const wait = errCode?.retry_after_seconds ?? Number(res.headers.get("retry-after") ?? 0);
-        return { ok: false, keys: [], reason: `REJECTED: ${errCode?.code ?? "rate_limited"}${wait ? ` — vendor asks to wait ${Math.ceil(wait / 60)} min; retrying automatically` : ""}`, raw: lastRaw, rejected: true };
-      }
-      if (res.status === 409) {
-        // Same idempotency key already used: the order exists upstream — fetch it.
-        const rec = await lookupByIdempotency(s, orderPath, extId, excl);
-        if (rec.keys.length > 0) return { ok: true, keys: rec.keys, raw: rec.raw };
-        const rec2 = await lookupSupplierOrder(s, extId, excl);
-        if (rec2.keys.length > 0) return { ok: true, keys: rec2.keys, raw: rec2.raw };
-        lastReason = "409 duplicate, and the order lookup returned no key";
-        break;
-      }
-      if (!res.ok) {
-        const rej = supplierRejection(errJson);
-        if (rej && res.status >= 400 && res.status < 500) return { ok: false, keys: [], reason: `REJECTED: ${rej}`, raw: lastRaw, rejected: true };
-        // Refused twice: the vendor's answer to the FULL request is the one that
-        // says what is wrong. The retry left fields out, so its error is about
-        // those ("Unknown service_id None") and used to be the only one reported.
-        const second = text.slice(0, 160);
-        lastReason = res.status === 400 && firstRefusal && firstRefusal !== second
-          ? `400 ${firstRefusal} · retried with fewer fields: ${second.slice(0, 100)}`
-          : `${res.status} ${second}`;
-        break;
-      }
-      const { keys, json } = readKeys(text);
-      if (keys.length > 0) return { ok: true, keys, raw: lastRaw };
-      const rej = supplierRejection(json);
-      if (rej) return { ok: false, keys: [], reason: `REJECTED: ${rej}`, raw: lastRaw, rejected: true };
-      // Accepted, still processing. Poll the order by ITS id at the same REST
-      // path (GET /order/{id}) a few times, then the action-style lookup.
-      const oid = supplierOrderId(json);
-      const rec = oid
-        ? await lookupSupplierOrderRest(s, orderPath, oid, excl)
-        : { keys: [], raw: "" };
-      if (rec.keys.length > 0) return { ok: true, keys: rec.keys, raw: rec.raw };
-      const rec2 = await lookupSupplierOrder(s, extId, excl);
-      if (rec2.keys.length > 0) return { ok: true, keys: rec2.keys, raw: rec2.raw };
-      // The vendor ACCEPTED (2xx) — trying another path would buy a second one.
-      return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw: lastRaw };
-    } catch (e) { lastReason = String(e instanceof Error ? e.message : e).slice(0, 160); }
+  if (!rest) {
+    const r = await restOrder();
+    if (r) return r;
   }
 
   return { ok: false, keys: [], reason: lastReason || "NO_KEY_IN_RESPONSE", raw: lastRaw };
@@ -1548,7 +1788,7 @@ function supplierOrderId(j: unknown): string | null {
  * most vendors fill within a couple of seconds; the 60 s retry sweep covers
  * the ones that do not.
  */
-async function lookupSupplierOrderRest(s: SupplierRow, orderPath: string, id: string, excl: string[]): Promise<{ keys: string[]; raw: string }> {
+async function lookupSupplierOrderRest(s: SupplierRow, orderPath: string, id: string, excl: string[]): Promise<{ keys: string[]; raw: string; failed?: string }> {
   const base = orderPath.replace(/\/$/, "");
   const paths = [...new Set([`${base}/${encodeURIComponent(id)}`, `/order/${encodeURIComponent(id)}`, `/orders/${encodeURIComponent(id)}`])];
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -1561,7 +1801,9 @@ async function lookupSupplierOrderRest(s: SupplierRow, orderPath: string, id: st
         let j: unknown; try { j = JSON.parse(text); } catch { continue; }
         const keys = extractDeliveredKeys(j, [...excl, id]);
         if (keys.length > 0) return { keys, raw: text.slice(0, 500) };
-        if (supplierRejection(j)) return { keys: [], raw: text.slice(0, 500) };
+        // The vendor's own order says failed / cancelled: nothing will ever arrive.
+        const failed = supplierRejection(j);
+        if (failed) return { keys: [], raw: text.slice(0, 500), failed };
       } catch { /* next path */ }
     }
   }
@@ -2285,8 +2527,10 @@ export async function fulfillFromSupplier(orderItemId: string): Promise<{ ok: bo
       await invalidate("cat:*").catch(() => undefined);
       void syncSupplierProducts(supplierId).catch(() => undefined);
       if (!(await alertOnce(orderItemId, r.reason ?? "rejected"))) return { ok: false, reason: r.reason ?? "REJECTED" };
+      // Out of balance is not about this product: every order will be refused until the owner pays in.
+      const lowBalance = /insufficient|not enough (?:balance|funds|credit|money)|low balance|balance (?:is )?(?:too )?low/i.test(r.reason ?? "");
       await enqueueAdminAlert(
-        `⛔ <b>Supplier REJECTED the order — not charged</b>\nProduct: ${esc(item.productNameSnap)}\nVendor says: <code>${esc(r.reason ?? "unknown")}</code>\n\n${refund.ok ? "✅ The customer was refunded to their wallet automatically and told." : "⚠️ Automatic refund did not go through — refund or deliver it manually."} If the reason is a balance / limit, top up your account with the vendor. Their catalogue is being re-synced now.`,
+        `⛔ <b>Supplier REJECTED the order — not charged</b>\nProduct: ${esc(item.productNameSnap)}\nVendor says: <code>${esc(r.reason ?? "unknown")}</code>${lowBalance ? "\n\n💰 <b>Your balance with this supplier is too low.</b> Top it up — until then every order of its products is refused." : ""}\n\n${refund.ok ? "✅ The customer was refunded to their wallet automatically and told." : "⚠️ Automatic refund did not go through — refund or deliver it manually."} If the reason is a balance / limit, top up your account with the vendor. Their catalogue is being re-synced now.`,
       ).catch(() => undefined);
       return { ok: false, reason: r.reason ?? "REJECTED" };
     }
@@ -2294,11 +2538,15 @@ export async function fulfillFromSupplier(orderItemId: string): Promise<{ ok: bo
     // order; anything else (no order endpoint found, network error) means
     // nothing was bought — and the 60 s sweep will try again by itself.
     const accepted = r.reason === "ACCEPTED_NO_KEY";
-    void logWallet("supplier.fulfil", `${accepted ? "Supplier accepted but no key parsed" : "Supplier order not placed"}: ${item.productNameSnap}`, { orderItemId, reason: r.reason ?? "unknown" });
+    // The request went out and no answer came back (a timeout, a 502): it may
+    // or may not have been bought, and it is NOT sent again — most vendors would
+    // charge a second time. Like "accepted", it gets time to be found.
+    const unknown = r.reason === "UNKNOWN_OUTCOME";
+    void logWallet("supplier.fulfil", `${accepted ? "Supplier accepted but no key parsed" : unknown ? "Supplier did not answer the order request" : "Supplier order not placed"}: ${item.productNameSnap}`, { orderItemId, reason: unknown ? `UNKNOWN_OUTCOME: ${(r.raw ?? "").slice(0, 120)}` : r.reason ?? "unknown" });
     // Clearance instead of endless retries: an order that could not be placed
     // is refunded on its second failed attempt (about a minute later — one
     // retry covers a network blip); one the vendor accepted without sending a
-    // key gets 10 minutes for the key to turn up, then is refunded.
+    // key — or never answered — gets 10 minutes to turn up, then is refunded.
     // Timed from the FIRST failure, not from checkout: a crypto/UPI order is
     // often paid long after it was created.
     const redis = getRedis();
@@ -2307,12 +2555,12 @@ export async function fulfillFromSupplier(orderItemId: string): Promise<{ ok: bo
     const sinceFirst = Date.now() - firstAt;
     const fails = await redis.incr(`supfailn:${orderItemId}`).catch(() => 1);
     await redis.expire(`supfailn:${orderItemId}`, 86_400).catch(() => undefined);
-    const giveUp = accepted ? sinceFirst > 10 * 60_000 : fails >= 2 || sinceFirst > 3 * 60_000;
+    const giveUp = accepted || unknown ? sinceFirst > 10 * 60_000 : fails >= 2 || sinceFirst > 3 * 60_000;
     if (giveUp) {
       const refund = await refundUndeliverableItems(item.orderId, [orderItemId], `supplier: ${r.reason ?? "no key"}`).catch(() => ({ ok: false as const }));
       if (refund.ok) {
         await enqueueAdminAlert(
-          `↩️ <b>Supplier order failed — customer refunded</b>\nProduct: ${esc(item.productNameSnap)}\nReason: <code>${esc(r.reason ?? "unknown")}</code>\nThe customer got their money back in their wallet and was told.${accepted ? "\n⚠️ The vendor had ACCEPTED this order — check with them; you may have been charged." : ""}`,
+          `↩️ <b>Supplier order failed — customer refunded</b>\nProduct: ${esc(item.productNameSnap)}\nReason: <code>${esc(r.reason ?? "unknown")}</code>\nThe customer got their money back in their wallet and was told.${accepted ? "\n⚠️ The vendor had ACCEPTED this order — check with them; you may have been charged." : unknown ? "\n⚠️ The vendor never answered the order request. Look at your order history with them: if this order is there, you were charged for it." : ""}`,
         ).catch(() => undefined);
         return { ok: false, reason: "REFUNDED" };
       }
@@ -2321,6 +2569,8 @@ export async function fulfillFromSupplier(orderItemId: string): Promise<{ ok: bo
       await enqueueAdminAlert(
         accepted
           ? `⚠️ <b>Supplier accepted the order but sent no key</b>\nProduct: ${esc(item.productNameSnap)}\nIt may have been charged. The bot keeps checking; if it does not arrive, deliver manually. Raw supplier response:\n<code>${esc(r.raw ?? "").slice(0, 400)}</code>`
+          : unknown
+            ? `⚠️ <b>The supplier did not answer the order request</b>\nProduct: ${esc(item.productNameSnap)}\nIt may or may not have gone through, so it is <b>not sent again</b> — this vendor would charge twice.\n\n👉 Open your order history with the vendor: if this order is there, deliver its items by hand. If it is not, nothing was charged.\nThe customer is refunded automatically in about 10 minutes unless it is delivered.${r.raw ? `\nWhat happened: <code>${esc(r.raw).slice(0, 200)}</code>` : ""}`
           : `⚠️ <b>Could not place the supplier order — nothing was bought</b>\nProduct: ${esc(item.productNameSnap)}\nReason: <code>${esc(r.reason ?? "unknown")}</code>\nThe bot retries every minute. If it keeps failing, check the supplier's URL/key in 🏭 Suppliers or deliver manually.${r.raw ? `\nLast response:\n<code>${esc(r.raw).slice(0, 300)}</code>` : ""}`,
       ).catch(() => undefined);
     }
@@ -2360,6 +2610,14 @@ export interface DocsConfig {
   kind?: "rvn2" | "generic";
   /** VND per 1 USD for a vendor that prices in VND (default 26 000). */
   vndPerUsd?: number;
+  /**
+   * Learned from the vendor's own answers to an order (never typed in):
+   * which request body it takes — "full" (every common field name) or "min"
+   * (a strict validator that refused the extra names) …
+   */
+  orderBody?: "full" | "min";
+  /** … and whether it has shown that a repeated order request is NOT bought twice. */
+  idempotent?: boolean;
 }
 
 /** Read a nested field path like "data.items" off a parsed JSON body. */

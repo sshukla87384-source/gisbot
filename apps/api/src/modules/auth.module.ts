@@ -1,6 +1,6 @@
 import { randomBytes, randomInt, createHash, timingSafeEqual } from "node:crypto";
 import { loadConfig, requireJwtSecret } from "@gis/config";
-import { enqueueAdminAlert, enqueueTelegramMessage, getAlwaysAdminId, getRedis } from "@gis/core";
+import { emailSendingConfigured, enqueueAdminAlert, enqueueTelegramMessage, getAlwaysAdminId, getRedis, logError, panelLoginCodeEmail, sendMailNow } from "@gis/core";
 import { prisma } from "@gis/database";
 import { Body, Controller, Get, Module, Post, Req, Res } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
@@ -20,17 +20,58 @@ const escHtml = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&
 
 /**
  * 🔐 Second step for the web panel: after the right password, a 6-digit code
- * goes to Telegram (the account's own Telegram if it has one, else the shop
- * owner's). A stolen password alone can no longer open the panel — and the
+ * is sent out. A stolen password alone can no longer open the panel — and the
  * owner sees every login attempt. ADMIN_LOGIN_2FA=off on the server turns it off.
+ *
+ * Where it goes:
+ *  · ADMIN_LOGIN_CODE_EMAIL set → by EMAIL to that address (the owner's inbox);
+ *  · otherwise, or when that mail cannot be sent → to Telegram: the account's
+ *    own Telegram if it has one, else the shop owner's.
+ * An account that has its OWN Telegram (a staff member) keeps getting the code
+ * there — the email address is the owner's.
  */
-async function loginCodeTarget(user: { telegramId: bigint | null }): Promise<{ chat: string; own: boolean } | null> {
-  if ((process.env.ADMIN_LOGIN_2FA ?? "").toLowerCase() === "off") return null;
-  if (user.telegramId) return { chat: String(user.telegramId), own: true };
+const twoFaOff = (): boolean => (process.env.ADMIN_LOGIN_2FA ?? "").toLowerCase() === "off";
+
+async function loginCodeTarget(user: { telegramId: bigint | null }): Promise<{ chat: string; own: boolean; owner: boolean } | null> {
+  if (twoFaOff()) return null;
   const owner = await getAlwaysAdminId().catch(() => null);
-  if (owner) return { chat: owner, own: false };
+  if (user.telegramId) return { chat: String(user.telegramId), own: true, owner: owner === String(user.telegramId) };
+  if (owner) return { chat: owner, own: false, owner: true };
   const first = (loadConfig().BOT_ADMIN_IDS ?? "").split(",").map((x) => x.trim()).find((x) => /^\d+$/.test(x));
-  return first ? { chat: first, own: false } : null;
+  return first ? { chat: first, own: false, owner: true } : null;
+}
+
+/** The inbox the sign-in code is emailed to, when the server names one. */
+function loginCodeEmail(): string | null {
+  if (twoFaOff()) return null;
+  const e = (process.env.ADMIN_LOGIN_CODE_EMAIL ?? "").trim();
+  return e.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) ? e : null;
+}
+
+/** "sa••••@gmail.com" — enough to recognise the inbox, not enough to learn it. */
+function maskEmail(e: string): string {
+  const at = e.lastIndexOf("@");
+  const name = e.slice(0, at);
+  return `${name.slice(0, 2)}${"•".repeat(Math.max(2, Math.min(6, name.length - 2)))}${e.slice(at)}`;
+}
+
+/** Send the code by email, giving up after a few seconds (the sign-in is waiting on it). */
+async function mailLoginCode(to: string, code: string, account: string, ip: string): Promise<boolean> {
+  if (!emailSendingConfigured()) return false;
+  const mail = panelLoginCodeEmail(code, { account, ip, minutes: 5 });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      sendMailNow({ to, subject: mail.subject, html: mail.html, text: mail.text }),
+      new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("mail timed out")), 12_000); }),
+    ]);
+    return true;
+  } catch (e) {
+    void logError("auth.login.code-mail", e);
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function sha256(s: string): string {
@@ -111,19 +152,31 @@ export class AuthController {
     if (!roles.some((r) => r !== "CUSTOMER")) throw new ApiError(403, "FORBIDDEN", "This account cannot access the panel.");
 
     const target = await loginCodeTarget(user);
-    if (target) {
+    // The owner's inbox, unless this account has its own (non-owner) Telegram.
+    const mailTo = target?.own && !target.owner ? null : loginCodeEmail();
+    if (target || mailTo) {
       const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
       const ticket = randomBytes(24).toString("hex");
+      const ip = String(req.ip ?? "?");
       await redis.set(`alogin:${ticket}`, JSON.stringify({ uid: user.id, h: sha256(`${ticket}|${code}`), n: 0 }), "EX", 300);
+      if (mailTo && (await mailLoginCode(mailTo, code, email, ip))) {
+        return { needCode: true, ticket, sentTo: maskEmail(mailTo), via: "email" };
+      }
+      // No inbox named, or the mail could not be sent: Telegram, as before —
+      // never a sign-in without the second step, and never a locked-out owner.
+      if (!target) {
+        await redis.del(`alogin:${ticket}`);
+        throw new ApiError(503, "CODE_NOT_SENT", "Couldn't send the sign-in code by email. Try again in a minute.");
+      }
       await enqueueTelegramMessage(target.chat,
-        `🔐 <b>Web panel login code</b>\n\nCode: <code>${code}</code>\nAccount: <code>${escHtml(email)}</code>\nIP: <code>${escHtml(String(req.ip ?? "?"))}</code>\n\nValid 5 minutes. If this wasn't you or your staff — don't share it, and change that password.`,
+        `🔐 <b>Web panel login code</b>\n\nCode: <code>${code}</code>\nAccount: <code>${escHtml(email)}</code>\nIP: <code>${escHtml(ip)}</code>\n\nValid 5 minutes. If this wasn't you or your staff — don't share it, and change the panel password.${mailTo ? "\n\n<i>Sent here because the email could not be delivered just now.</i>" : ""}`,
       );
-      return { needCode: true, ticket, sentTo: target.own ? "your Telegram" : "the shop owner's Telegram" };
+      return { needCode: true, ticket, sentTo: target.own ? "your Telegram" : "the shop owner's Telegram", via: "telegram" };
     }
     return this.finishLogin(user, roles, perms, req, res);
   }
 
-  /** Step 2: the 6-digit code from Telegram. */
+  /** Step 2: the 6-digit code from the email or Telegram. */
   @Public()
   @Post("login/code")
   async loginCode(@Body() body: unknown, @Req() req: ApiRequest, @Res({ passthrough: true }) res: ApiResponse) {

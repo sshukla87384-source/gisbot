@@ -4,6 +4,13 @@ import { authStore } from "./auth-store";
 // when its build ARG is unset, and `??` would happily keep that empty value.
 const BASE_URL = `${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080"}/api/v1`;
 
+/**
+ * "/panel" when the panel is served under a path of the shop's domain, else "".
+ * next/link and the router add it by themselves; a plain window.location does not.
+ */
+const RAW_BASE_PATH = (process.env.NEXT_PUBLIC_BASE_PATH || "").trim().replace(/\/+$/, "");
+export const BASE_PATH = /^\/[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/.test(RAW_BASE_PATH) ? RAW_BASE_PATH : "";
+
 /** Non-upload requests give up after this; nginx caps the API at 60 s anyway. */
 const REQUEST_TIMEOUT_MS = 30_000;
 
@@ -140,8 +147,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     if (refreshed) res = await doFetch();
     if (!refreshed || res.status === 401) {
       authStore.setToken(null);
-      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-        window.location.assign("/login");
+      if (typeof window !== "undefined" && !window.location.pathname.startsWith(`${BASE_PATH}/login`)) {
+        window.location.assign(`${BASE_PATH}/login`);
       }
       throw new ApiError("Your session has expired. Please sign in again.", "UNAUTHENTICATED", 401);
     }

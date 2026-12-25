@@ -1,5 +1,6 @@
 "use client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Badge, Button, Card, Input, Label } from "@/components/ui";
 import { useToast } from "@/components/toast";
@@ -158,7 +159,7 @@ export default function DeveloperPage() {
               </div>
               {open === k.id ? (
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-3">
-                  {k.owner ? <a className="text-sm text-indigo-600 hover:underline" href={`/users/${k.owner.id}`}>Open customer →</a> : null}
+                  {k.owner ? <Link className="text-sm text-indigo-600 hover:underline" href={`/users/${k.owner.id}`}>Open customer →</Link> : null}
                   <span className="text-xs text-slate-400">Scopes: {k.scopes.join(", ")}</span>
                   {k.owner ? (
                     <Button variant="secondary" disabled={resetPrices.isPending} onClick={() => { if (confirm(`Reset every selling price ${k.owner?.label ?? "this reseller"} set? Their API shows your normal prices again.`)) resetPrices.mutate(k.id); }}>

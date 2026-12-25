@@ -26,6 +26,8 @@ export * from "./api-delivery.service.js";
 export * from "./channels.service.js";
 export * from "./web-shop.service.js";
 export * from "./web-shop-url.js";
+export * from "./qr-brand.js";
+export * from "./api-notice.service.js";
 export * from "./effects.service.js";
 export * from "./reseller-access.service.js";
 export * from "./orders/customer-input.service.js";

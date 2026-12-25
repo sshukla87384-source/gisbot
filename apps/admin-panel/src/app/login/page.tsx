@@ -14,6 +14,7 @@ export default function LoginPage() {
   const [busy, setBusy] = useState(false);
   const [ticket, setTicket] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState("");
+  const [via, setVia] = useState<"email" | "telegram">("telegram");
   const [code, setCode] = useState("");
 
   async function submit(e: React.FormEvent) {
@@ -23,10 +24,11 @@ export default function LoginPage() {
     try {
       const res = ticket
         ? await apiData<{ accessToken: string }>("/auth/login/code", { method: "POST", body: { ticket, code: code.trim() } })
-        : await apiData<{ accessToken?: string; needCode?: boolean; ticket?: string; sentTo?: string }>("/auth/login", { method: "POST", body: { email, password } });
+        : await apiData<{ accessToken?: string; needCode?: boolean; ticket?: string; sentTo?: string; via?: string }>("/auth/login", { method: "POST", body: { email, password } });
       if ("needCode" in res && res.needCode && res.ticket) {
         setTicket(res.ticket);
         setSentTo(res.sentTo ?? "Telegram");
+        setVia(res.via === "email" ? "email" : "telegram");
         setPassword("");
         return;
       }
@@ -53,7 +55,11 @@ export default function LoginPage() {
               <Label>🔐 Code sent to {sentTo}</Label>
               <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code}
                 onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} required autoFocus placeholder="6-digit code" />
-              <p className="mt-1 text-xs text-slate-500">Open the bot in Telegram — the code is there. Valid 5 minutes.</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {via === "email"
+                  ? "Check that inbox — and the Spam folder — for the 6-digit code. Valid 5 minutes."
+                  : "Open the bot in Telegram — the code is there. Valid 5 minutes."}
+              </p>
             </div>
           ) : (<>
           <div>
