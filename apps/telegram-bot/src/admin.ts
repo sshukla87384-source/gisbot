@@ -274,6 +274,9 @@ import {
   sweepTerminalNow,
   recheckTerminalPayments,
   terminalWithdrawBlockers,
+  terminalSafetyReport,
+  orderPaymentEvidence,
+  recordPaymentOverride,
   terminalWaitingTotals,
   recentTerminalPayments,
   listSuppliers,
@@ -951,6 +954,7 @@ async function orderView(ctx: Ctx, orderId: string): Promise<void> {
   }
   if (o.status === "PENDING_PAYMENT") {
     kb.text("✅ Confirm payment", cb("adm", "confirm", o.id)).row();
+    kb.text("🛡 What has actually arrived?", cb("adm", "payev", o.id)).row();
     kb.text("🔎 Verify by Order ID", cb("adm", "txn", o.id)).row();
     kb.text("✖️ Cancel order", cb("adm", "cancel", o.id)).row();
   }
@@ -1563,7 +1567,7 @@ async function terminalView(ctx: Ctx): Promise<void> {
     kb.add(sbtn("💸 Withdraw to my wallet now", cb("adm", "tmsweep"), "success")).row();
     kb.add(sbtn("🔎 Re-check customer payments (14 days)", cb("adm", "tmrecheck"), "primary")).row();
     kb.text(cfg.autoSweep ? "🔁 Auto-transfer: ON — turn off" : "✋ Auto-transfer: OFF — turn on", cb("adm", "tmauto", cfg.autoSweep ? "0" : "1")).row();
-    kb.text("⛽ Gas balances", cb("adm", "tmgas")).row();
+    kb.text("⛽ Gas balances", cb("adm", "tmgas")).text("🛡 Payment safety", cb("adm", "tmsafe")).row();
     kb.text("📜 Recent payments", cb("adm", "tmrecent")).text("🗑 Remove seed", cb("adm", "tmdel")).row();
   }
   kb.text("◀️ Back", cb("adm", "m_pay"));
@@ -5243,22 +5247,62 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
       return;
     }
 
-    case "confirm": {
+    // Delivering by hand = delivering on someone's word. The rail itself is
+    // asked first (the chain / NOWPayments / the Binance account). If it has
+    // NOT seen the money, its answer is shown and the delivery needs a second,
+    // deliberate tap — "confirm2" / "approve2" — which is put on record.
+    case "confirm":
+    case "approve": {
+      const ev = await orderPaymentEvidence(id).catch(() => null);
+      if (ev?.risky) {
+        await ctx.reply(
+          [
+            ev.verdict === "pending" ? "⏳ <b>This payment is not final yet</b>" : ev.verdict === "short" ? "⚠️ <b>Less than the full amount has arrived</b>" : "🛑 <b>No money has arrived for this order</b>",
+            "",
+            ...ev.lines,
+            "",
+            "A screenshot, a transaction link or \"it shows in my wallet\" is not a payment — fake tokens and unconfirmed transfers produce all three.",
+            ev.verdict === "pending" ? "It will be delivered automatically the moment it is final." : "If the customer really paid, it will be delivered automatically when the money arrives.",
+          ].join("\n"),
+          {
+            parse_mode: "HTML", link_preview_options: { is_disabled: true },
+            reply_markup: new InlineKeyboard()
+              .add(sbtn("✖️ Don't deliver", cb("adm", "ord", id), "success")).row()
+              .add(sbtn("⚠️ Deliver anyway — I checked myself", cb("adm", action === "confirm" ? "confirm2" : "approve2", id), "danger")),
+          },
+        );
+        return;
+      }
       try {
         const r = await confirmManualPayment(id);
-        await ctx.reply(`✅ Payment confirmed — delivered ${r.delivered} item(s).`);
+        if (action === "approve") await ctx.editMessageText(`✅ <b>Approved & delivered</b> ${r.delivered} item(s).`, { parse_mode: "HTML" }).catch(() => undefined);
+        else await ctx.reply(`✅ Payment confirmed — delivered ${r.delivered} item(s).`);
+      } catch {
+        await ctx.reply(action === "approve" ? "⚠️ Could not approve (already processed or no stock)." : "⚠️ Could not confirm (already processed or no stock).");
+      }
+      if (action === "confirm") return orderView(ctx, id);
+      return;
+    }
+    case "confirm2":
+    case "approve2": {
+      const ev = await orderPaymentEvidence(id).catch(() => null);
+      try {
+        const r = await confirmManualPayment(id);
+        await recordPaymentOverride(id, `telegram:${ctx.from?.id ?? ""}`, ev);
+        await ctx.editMessageText(`⚠️ <b>Delivered by hand</b> — ${r.delivered} item(s), although the payment rail had not seen the money. Recorded in the audit log.`, { parse_mode: "HTML" }).catch(() => undefined);
       } catch {
         await ctx.reply("⚠️ Could not confirm (already processed or no stock).");
       }
-      return orderView(ctx, id);
+      return;
     }
-    case "approve": {
-      try {
-        const r = await confirmManualPayment(id);
-        await ctx.editMessageText(`✅ <b>Approved & delivered</b> ${r.delivered} item(s).`, { parse_mode: "HTML" }).catch(() => undefined);
-      } catch {
-        await ctx.reply("⚠️ Could not approve (already processed or no stock).");
-      }
+    case "payev": {
+      const ev = await orderPaymentEvidence(id).catch(() => null);
+      const head = !ev || ev.lines.length === 0 ? "ℹ️ This payment method has nothing to look up automatically — check it in the payment app."
+        : ev.verdict === "paid" ? "✅ <b>The money is there.</b>" : ev.verdict === "pending" ? "⏳ <b>Visible, not final yet.</b>" : ev.verdict === "short" ? "⚠️ <b>Less than the full amount has arrived.</b>" : ev.verdict === "nothing" ? "🛑 <b>No money has arrived.</b>" : "❓ <b>Could not be checked just now.</b>";
+      await ctx.reply([head, "", ...(ev?.lines ?? [])].join("\n").trim(), {
+        parse_mode: "HTML", link_preview_options: { is_disabled: true },
+        reply_markup: new InlineKeyboard().text("◀️ Order", cb("adm", "ord", id)),
+      });
       return;
     }
     case "reject": {
@@ -5909,6 +5953,47 @@ export async function handleAdminCallback(ctx: Ctx, action: string, args: string
         };
       });
       return;
+    }
+    case "tmsafe": {
+      inBackground(ctx, "<b>🛡 Asking every data provider…</b>", async () => {
+        const r = await terminalSafetyReport();
+        const blocks = r.chains.map((c) => {
+          const rows = c.providers.length === 0
+            ? ["  <i>one provider only — each payment is confirmed by it twice, a minute apart</i>"]
+            : c.providers.map((p) => `  ${p.answers && p.atTip ? "🟢" : p.answers ? "🟡" : "🔴"} ${escapeHtml(p.source)} — ${!p.answers ? escapeHtml(p.note ?? "no answer") : `${p.atTip ? "up to date" : escapeHtml(p.note ?? "behind")}${p.provesFinal ? ", shows final state" : ", cannot show final state"}`}`);
+          const verdict = c.providers.length === 0 ? "" : c.usable >= 2 ? `✅ ${c.usable} independent providers — every payment is confirmed by two of them`
+            : c.usable === 1 ? "⚠️ only 1 provider answering — payments are confirmed by it twice, a minute apart" : "🔴 no provider answering — payments on this network wait until one does";
+          return [`<b>${escapeHtml(c.asset)} · ${escapeHtml(c.label)}</b>`, ...(c.token ? [`  only this contract counts: <code>${escapeHtml(c.token)}</code>`] : ["  only the native coin counts — tokens sent to the address are ignored"]), ...rows, ...(verdict ? [`  ${verdict}`] : [])].join("\n");
+        });
+        return {
+          text: [
+            "🛡 <b>Payment safety</b>",
+            "",
+            "A crypto payment is delivered only when ALL of this holds:",
+            "1️⃣ it is the <b>official</b> coin / contract — a token that only calls itself USDT is ignored",
+            "2️⃣ the money is <b>really on the address</b> (the balance is read, not a transaction link)",
+            "3️⃣ it is <b>final</b> on the network — unconfirmed or failed transfers never count",
+            "4️⃣ it is <b>confirmed twice</b>: by two independent providers, or by one of them again a minute later",
+            "5️⃣ <b>no provider that is up to date denies it</b> — if one does, the payment is held and you are told",
+            "",
+            ...(blocks.length ? blocks : ["<i>No network is live on the terminal.</i>"]),
+            "",
+            r.veto
+              ? "🛑 Provider veto: <b>ON</b> — a payment that an up-to-date provider cannot see is held for you to look at."
+              : "⚠️ Provider veto: <b>OFF</b> — an objecting provider is only reported; the payment settles on the main one.",
+            "<i>Fake tokens sent to a payment address are reported to you and to the customer automatically.</i>",
+          ].join("\n"),
+          kb: new InlineKeyboard()
+            .text(r.veto ? "⚠️ Turn provider veto OFF" : "🛑 Turn provider veto ON", cb("adm", "tmveto", r.veto ? "0" : "1")).row()
+            .text("🔄 Check again", cb("adm", "tmsafe")).text("◀️ Terminal", cb("adm", "tm")),
+        };
+      });
+      return;
+    }
+    case "tmveto": {
+      await setTerminalConfig({ witnessVeto: id === "1" });
+      flash(ctx, id === "1" ? "🛑 Provider veto ON — a payment an up-to-date provider cannot see is held for you." : "⚠️ Provider veto OFF — objections are only reported. Turn it back on once the faulty provider is sorted out.");
+      return terminalView(ctx);
     }
     case "tmauto": {
       await setTerminalConfig({ autoSweep: id === "1" });
@@ -8006,14 +8091,19 @@ export async function notifyAdminsForApproval(ctx: Ctx, orderId: string, method:
   const head = o
     ? `🧾 <b>${method} payment to review</b>\n📦 <b>${escapeHtml(orderItemLabel(o, 40))}</b>\nOrder <code>${o.orderNumber}</code> — due ${fmt(o.totalMinor, o.currency)}${o.walletUsedMinor > 0 ? ` (+ ${fmt(o.walletUsedMinor, o.currency)} from wallet)` : ""}\nBuyer: ${escapeHtml(o.userLabel)}`
     : `🧾 <b>${method} payment to review</b> (order ${orderId})`;
-  const text = `${head}\nRef: <code>${escapeHtml(reference)}</code>`;
+  // What the rail itself says, on the card — so the decision is not made on
+  // the customer's reference alone.
+  const ev = await orderPaymentEvidence(orderId).catch(() => null);
+  const proof = !ev || ev.lines.length === 0 ? ""
+    : `\n\n${ev.verdict === "paid" ? "✅ <b>Auto-check: the money is there.</b>" : ev.verdict === "unknown" ? "❓ <b>Auto-check could not run.</b>" : ev.verdict === "pending" ? "⏳ <b>Auto-check: visible, not final yet.</b>" : "🛑 <b>Auto-check: this payment has NOT arrived.</b>"}\n${ev.lines.join("\n")}`;
+  const text = `${head}\nRef: <code>${escapeHtml(reference)}</code>${proof}`.slice(0, 3900);
   const markup = { inline_keyboard: [[
     sbtn("✅ Approve & deliver", cb("adm", "approve", orderId), "success"),
     sbtn("❌ Reject", cb("adm", "reject", orderId), "danger"),
   ]] };
   let sent = 0;
   for (const id of ids) {
-    try { await ctx.api.sendMessage(Number(id), text, { parse_mode: "HTML", reply_markup: markup }); sent++; } catch { /* skip */ }
+    try { await ctx.api.sendMessage(Number(id), text, { parse_mode: "HTML", reply_markup: markup, link_preview_options: { is_disabled: true } }); sent++; } catch { /* skip */ }
   }
   return sent;
 }

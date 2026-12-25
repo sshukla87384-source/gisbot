@@ -1,5 +1,5 @@
 import { loadConfig } from "@gis/config";
-import { confirmManualPayment, copyButtonsFor, DELIVERY_FOLLOWUP, enqueueTelegramMessage, markCustomerInputDone } from "@gis/core";
+import { confirmManualPayment, copyButtonsFor, DELIVERY_FOLLOWUP, enqueueTelegramMessage, markCustomerInputDone, orderPaymentEvidence, recordPaymentOverride } from "@gis/core";
 import { prisma } from "@gis/database";
 import { decryptSecret, encryptSecret } from "@gis/shared";
 import { Body, Controller, Get, Module, Param, Post, Query, Req } from "@nestjs/common";
@@ -171,11 +171,30 @@ export class OrdersController {
     return { ok: true, orderCompleted: remaining === 0 };
   }
 
+  /** What the payment rail itself says about this order, read right now. */
+  @RequirePermission("orders.fulfill")
+  @Get(":id/payment-evidence")
+  async paymentEvidence(@Param("id") id: string) {
+    const ev = await orderPaymentEvidence(id);
+    return { rail: ev.rail, verdict: ev.verdict, risky: ev.risky, text: ev.text };
+  }
+
+  /**
+   * Confirm by hand. When the rail was asked and has NOT seen the money, the
+   * call is refused with what the rail said; repeating it with `force: true`
+   * — after reading that — delivers anyway and is put on record.
+   */
   @RequirePermission("orders.fulfill")
   @Post(":id/confirm-payment")
-  async confirmPayment(@Param("id") id: string, @Req() req: ApiRequest) {
+  async confirmPayment(@Param("id") id: string, @Req() req: ApiRequest, @Body() body: unknown) {
+    const force = Boolean(body && typeof body === "object" && (body as { force?: unknown }).force === true);
+    const ev = await orderPaymentEvidence(id).catch(() => null);
+    if (ev?.risky && !force) {
+      throw new ApiError(409, "PAYMENT_NOT_SEEN", `The payment has not arrived (${ev.verdict}). ${ev.text}`.slice(0, 900));
+    }
     const res = await confirmManualPayment(id, req.user!.id);
-    await writeAudit(req, "order.confirm-payment", "Order", id, undefined, res);
+    if (ev?.risky) await recordPaymentOverride(id, `panel:${req.user!.id}`, ev, req.user!.id);
+    await writeAudit(req, "order.confirm-payment", "Order", id, undefined, { ...res, ...(ev ? { rail: ev.rail, verdict: ev.verdict, forced: ev.risky } : {}) });
     return res;
   }
 

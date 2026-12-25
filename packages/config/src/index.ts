@@ -71,6 +71,9 @@ const envSchema = z
     POLYGON_RPC_URL: z.string().url().optional(),
     SOLANA_RPC_URL: z.string().url().optional(),
     TRONGRID_API_KEY: z.string().optional(),
+    // More Tron gateways to cross-check payments against (comma separated https
+    // URLs serving /wallet and /walletsolidity). TronGrid + PublicNode are built in.
+    TRON_WITNESS_URLS: z.string().optional(),
     TONCENTER_API_KEY: z.string().optional(),
     LTC_API_URL: z.string().url().optional(), // mempool-style API, default litecoinspace.org
     // UPI (manual — customer pays to this VPA/ID, admin confirms)

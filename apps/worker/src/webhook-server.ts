@@ -1,5 +1,5 @@
 import { createServer, type Server } from "node:http";
-import { enqueueFulfillment, ensureCryptoProvider } from "@gis/core";
+import { confirmCryptoNotice, enqueueFulfillment, ensureCryptoProvider } from "@gis/core";
 import { prisma, type PaymentProvider as PaymentProviderEnum } from "@gis/database";
 import { getProvider } from "@gis/payments";
 
@@ -137,6 +137,26 @@ export function startWebhookServer(port: number): Server {
           console.warn("webhook rejected as invalid", { provider: providerName });
           res.writeHead(400);
           res.end();
+          return;
+        }
+        if (providerName === "nowpayments") {
+          // A correctly signed IPN is still only a nudge. What actually
+          // happened is read back from NOWPayments with our own API key (see
+          // confirmCryptoNotice), and only that is recorded and acted on. If
+          // the API cannot be reached, 503 makes NOWPayments try again.
+          try {
+            for (const ref of new Set(events.map((e) => e.providerRef).filter((r): r is string => Boolean(r)))) {
+              await confirmCryptoNotice(ref);
+            }
+          } catch (e) {
+            // eslint-disable-next-line no-console
+            console.warn("nowpayments notice could not be confirmed with the API", { error: String(e).slice(0, 200) });
+            res.writeHead(503, { "retry-after": "30" });
+            res.end();
+            return;
+          }
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ received: true }));
           return;
         }
         for (const event of events) {

@@ -166,6 +166,22 @@ export const UI_GLYPH_LABELS: Record<string, string> = {
   "⏰": "Ends soon", "✨": "Sparkle", "⏳": "Waiting", "🟢": "In stock", "💯": "Best", "👉": "Pointer",
   "🔎": "Search", "🔍": "Search (alt)", "✖️": "Cancel / Close", "⬅️": "Back (alt)", "🔙": "Back (alt 2)", "📂": "Folder / Category",
   "💾": "Saved", "⚙️": "Settings", "🆘": "Help", "ℹ️": "Info",
+  // The rest of the bot: admin screens, payment and status replies.
+  "📨": "Message / Inbox", "♻️": "Replace", "↩️": "Refund / Undo", "📄": "Document", "🔐": "Secure / Terminal", "🔢": "Number / Code",
+  "🧪": "Test", "🧹": "Sweep / Clean", "👁": "Visible", "⏱": "Timer", "🚫": "Blocked", "🔒": "Locked",
+  "🎨": "Design / Emoji", "🙈": "Hidden", "🤖": "Bot", "➖": "Remove", "☑️": "Selected", "📜": "History",
+  "💵": "Cash", "👀": "Preview", "📥": "Import", "🕒": "Pay later", "📚": "Docs", "🔚": "End",
+  "🎟": "Coupon", "📖": "Guide", "🔓": "Reveal / Unlock", "😀": "Emoji", "♾": "Unlimited", "✔️": "Check mark",
+  "🎲": "Random", "📷": "Photo", "🔵": "Blue dot", "🔴": "Out of stock / Red dot", "🛠": "Tools", "💡": "Tip",
+  "❓": "Question", "🚪": "Logout", "🧰": "Toolbox", "🖼": "Image", "📌": "Pin", "⏭": "Skip",
+  "🔝": "Top", "📮": "Post", "🏢": "Business", "✉️": "Email", "⛽": "Gas", "📅": "Date",
+  "📱": "Phone", "🔌": "API / Connect", "🏭": "Supplier", "🍪": "Cookies", "🆔": "ID", "🛑": "Stop / Held",
+  "🔁": "Renew / Repeat", "▫️": "Bullet", "🔧": "Fix", "⚪": "White dot", "🤫": "Silent", "✍️": "Write",
+  "📧": "Email (alt)", "📒": "Notes", "🕐": "Time", "⌛": "Expired", "🟡": "Pending", "⛔": "Denied",
+  "🏦": "Bank / Payout", "👋": "Welcome", "👑": "Crown", "🙏": "Thanks", "👍": "OK", "🌟": "Featured",
+  "❤️": "Love", "⏸": "Paused", "📸": "Screenshot", "🩺": "Health / Logs", "📝": "Note", "⬇️": "Down",
+  "👆": "Tap above", "🎬": "Video", "✋": "Manual", "🧮": "Calculation", "🐢": "Slow down", "📎": "Attachment",
+  "😢": "Sorry", "🎧": "Support (alt)", "🟣": "Purple dot", "🟠": "Orange dot", "⚫": "Black dot",
 };
 
 // ── Button names ──────────────────────────────────────────────────────────────
@@ -230,6 +246,14 @@ export const BOT_UI_GLYPHS = [
   "⏳", "🟢", "💯", "👉",
   // Navigation & search used on almost every screen.
   "🔎", "🔍", "✖️", "⬅️", "🔙", "📂", "💾", "⚙️", "🆘", "ℹ️",
+  // Every other icon a button or a short reply in the bot starts with — admin
+  // screens included — so that not one of them has to stay plain. (Appended:
+  // 🎯 Fix icons addresses entries by position.)
+  "📨", "♻️", "↩️", "📄", "🔐", "🔢", "🧪", "🧹", "👁", "⏱", "🚫", "🔒", "🎨", "🙈", "🤖", "➖", "☑️", "📜", "💵", "👀",
+  "📥", "🕒", "📚", "🔚", "🎟", "📖", "🔓", "😀", "♾", "✔️", "🎲", "📷", "🔵", "🔴", "🛠", "💡", "❓", "🚪", "🧰", "🖼",
+  "📌", "⏭", "🔝", "📮", "🏢", "✉️", "⛽", "📅", "📱", "🔌", "🏭", "🍪", "🆔", "🛑", "🔁", "▫️", "🔧", "⚪", "🤫", "✍️",
+  "📧", "📒", "🕐", "⌛", "🟡", "⛔", "🏦", "👋", "👑", "🙏", "👍", "🌟", "❤️", "⏸", "📸", "🩺", "📝", "⬇️", "👆", "🎬",
+  "✋", "🧮", "🐢", "📎", "😢", "🎧", "🟣", "🟠", "⚫",
 ];
 
 /** Telegram caps a message's entities; stay well inside it. */
@@ -273,34 +297,69 @@ export function premiumizeHtml(html: string, map: Map<string, string>): string {
 
 type Btn = Record<string, unknown> & { text?: string };
 
+/** The emoji a label starts with ("🎁 Refer"), else the one it ends with ("Next ▶️"). */
+const HEAD_EMOJI = new RegExp(`^${EMOJI_SEQ.source}`, "u");
+const TAIL_EMOJI = new RegExp(`${EMOJI_SEQ.source}$`, "u");
+
 /**
- * Give inline buttons that START with a premium-mapped emoji that emoji as
- * their icon (Bot API icon_custom_emoji_id), removing the plain glyph from the
- * label so it is not shown twice. Copy buttons and buttons that already have
- * an icon are left alone.
+ * Split a button label into its premium icon and the remaining text, or null
+ * when its emoji has no premium version (or the label is nothing but the emoji
+ * — a label cannot be empty).
  */
-export function premiumizeKeyboard<T>(markup: T, map: Map<string, string>): T {
-  const kb = (markup as { inline_keyboard?: Btn[][] } | undefined)?.inline_keyboard;
-  if (!Array.isArray(kb) || map.size === 0) return markup;
-  let changed = false;
-  const rows = kb.map((row) => row.map((b) => {
-    if (!b || typeof b.text !== "string" || b.icon_custom_emoji_id || b.copy_text) return b;
-    const label = b.text.trim();
-    // The emoji a label starts with ("🎁 Refer"), else the one it ends with
-    // ("Next ▶️") — either becomes the premium icon, shown before the text.
-    const head = label.match(new RegExp(`^${EMOJI_SEQ.source}`, "u"));
-    const tail = head ? null : label.match(new RegExp(`${EMOJI_SEQ.source}$`, "u"));
-    const glyph = head?.[0] ?? tail?.[0];
-    if (!glyph) return b;
-    const id = map.get(emojiKey(glyph));
-    if (!id) return b;
-    const rest = (head ? label.slice(glyph.length) : label.slice(0, label.length - glyph.length)).trim();
-    if (!rest) return b; // an emoji-only label keeps its glyph (a label cannot be empty)
-    changed = true;
-    return { ...b, text: rest, icon_custom_emoji_id: id };
-  }));
-  return changed ? ({ ...(markup as object), inline_keyboard: rows } as T) : markup;
+function iconFor(text: string, map: Map<string, string>): { id: string; rest: string } | null {
+  const label = text.trim();
+  const head = label.match(HEAD_EMOJI);
+  const tail = head ? null : label.match(TAIL_EMOJI);
+  const glyph = head?.[0] ?? tail?.[0];
+  if (!glyph) return null;
+  const id = map.get(emojiKey(glyph));
+  if (!id) return null;
+  const rest = (head ? label.slice(glyph.length) : label.slice(0, label.length - glyph.length)).trim();
+  return rest ? { id, rest } : null;
 }
+
+/**
+ * Give every button whose label starts (or ends) with a premium-mapped emoji
+ * that emoji as its icon (Bot API 9.4 icon_custom_emoji_id), removing the plain
+ * glyph from the label so it is not shown twice. Works on both kinds of
+ * keyboard: the inline buttons under a message and the reply keyboard under the
+ * message box (the quick bar). Buttons that already have an icon are left
+ * alone; `copy: false` also leaves tap-to-copy buttons as they are.
+ */
+export function premiumizeKeyboard<T>(markup: T, map: Map<string, string>, opts: { copy?: boolean } = {}): T {
+  if (!markup || typeof markup !== "object" || map.size === 0) return markup;
+  const m = markup as { inline_keyboard?: Btn[][]; keyboard?: Array<Array<Btn | string>> };
+  let changed = false;
+  const iconize = (b: Btn): Btn => {
+    if (!b || typeof b.text !== "string" || b.icon_custom_emoji_id) return b;
+    if (b.copy_text && opts.copy === false) return b;
+    const icon = iconFor(b.text, map);
+    if (!icon) return b;
+    changed = true;
+    return { ...b, text: icon.rest, icon_custom_emoji_id: icon.id };
+  };
+  if (Array.isArray(m.inline_keyboard)) {
+    const rows = m.inline_keyboard.map((row) => (Array.isArray(row) ? row.map(iconize) : row));
+    return changed ? ({ ...(markup as object), inline_keyboard: rows } as T) : markup;
+  }
+  if (Array.isArray(m.keyboard)) {
+    // A reply-keyboard button may be a bare string; with an icon it becomes an object.
+    const rows = m.keyboard.map((row) => (Array.isArray(row) ? row.map((b) => (typeof b === "string" ? iconize({ text: b }) : iconize(b))) : row));
+    if (!changed) return markup;
+    // Unchanged bare strings stay bare strings.
+    const out = rows.map((row, i) => (Array.isArray(row) ? row.map((b, j) => { const orig = m.keyboard?.[i]?.[j]; return typeof orig === "string" && !(b as Btn).icon_custom_emoji_id ? orig : b; }) : row));
+    return { ...(markup as object), keyboard: out } as T;
+  }
+  return markup;
+}
+
+/** Does this keyboard carry a premium icon on a tap-to-copy button? */
+function hasCopyIcon(markup: unknown): boolean {
+  const kb = (markup as { inline_keyboard?: Btn[][] } | undefined)?.inline_keyboard;
+  return Array.isArray(kb) && kb.some((row) => Array.isArray(row) && row.some((b) => Boolean(b && b.copy_text && b.icon_custom_emoji_id)));
+}
+
+const escapePlain = (text: string): string => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 type ApiCall = (method: string, payload: unknown, signal?: AbortSignal) => Promise<{ ok: boolean; error_code?: number; description?: string }>;
 
@@ -327,6 +386,9 @@ export function premiumEmojiTransformer(opts: { buttons: boolean }) {
   // minutes after a single rejection — that is "premium emoji stopped
   // showing". Now it takes three refusals in a row, and a success resets it.
   let strikes = 0;
+  // Icons on tap-to-copy buttons are tried, and dropped for a few hours the
+  // moment Telegram turns one down — a delivery must never fail over an icon.
+  let copyIconsOffUntil = 0;
   return async (prev: ApiCall, method: string, payload: unknown, signal?: AbortSignal) => {
     // Button renames from 🎨 Custom Emoji → ✏️ Button names apply first, with
     // or without premium emoji.
@@ -347,12 +409,43 @@ export function premiumEmojiTransformer(opts: { buttons: boolean }) {
     if (p.parse_mode === "HTML") {
       if (TEXT_METHODS.has(method) && typeof p.text === "string") next.text = premiumizeHtml(p.text, state.map);
       if (CAPTION_METHODS.has(method) && typeof p.caption === "string") next.caption = premiumizeHtml(p.caption, state.map);
+    } else if (p.parse_mode === undefined && p.entities === undefined && p.caption_entities === undefined) {
+      // A message sent as plain text ("✅ Done.") has no way to carry a premium
+      // emoji — so half the bot's short replies stayed plain. Such a message is
+      // sent as HTML instead: its own text escaped (so it reads exactly the
+      // same), with the premium emoji swapped in. Only when there is one to add.
+      const upgrade = (text: string): string | null => {
+        const safe = escapePlain(text);
+        const html = premiumizeHtml(safe, state.map);
+        return html === safe ? null : html;
+      };
+      if (TEXT_METHODS.has(method) && typeof p.text === "string") {
+        const html = upgrade(p.text);
+        if (html !== null) { next.text = html; next.parse_mode = "HTML"; }
+      }
+      if (CAPTION_METHODS.has(method) && typeof p.caption === "string") {
+        const html = upgrade(p.caption);
+        if (html !== null) { next.caption = html; next.parse_mode = "HTML"; }
+      }
     }
-    if (opts.buttons && p.reply_markup) next.reply_markup = premiumizeKeyboard(p.reply_markup, state.map);
+    const copyIcons = Date.now() >= copyIconsOffUntil;
+    if (opts.buttons && p.reply_markup) next.reply_markup = premiumizeKeyboard(p.reply_markup, state.map, { copy: copyIcons });
     const changed = next.text !== p.text || next.caption !== p.caption || next.reply_markup !== p.reply_markup;
     if (!changed) return prev(method, payload, signal);
-    const res = await prev(method, next, signal);
+    let res = await prev(method, next, signal);
     if (res.ok) strikes = 0;
+    // An icon on a tap-to-copy button is the newest thing tried here. If the
+    // call is refused for ANY reason while one is present, repeat it without
+    // those — and if that goes through, the copy icons were the cause.
+    if (!res.ok && res.error_code === 400 && !/not modified/i.test(res.description ?? "") && hasCopyIcon(next.reply_markup)) {
+      next.reply_markup = premiumizeKeyboard(p.reply_markup, state.map, { copy: false });
+      res = await prev(method, next, signal);
+      if (res.ok) {
+        copyIconsOffUntil = Date.now() + 6 * 3600_000;
+        strikes = 0;
+        return res;
+      }
+    }
     // Retry plain only for a premium-caused rejection. "message is not
     // modified", "chat not found" and the like are returned as they are — a
     // retry would flip an unchanged message between premium and plain.

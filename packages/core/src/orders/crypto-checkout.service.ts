@@ -622,6 +622,23 @@ async function queueStatusEvents(p: NowPaymentsProvider, paymentId: string): Pro
 }
 
 /**
+ * An IPN arrived. It is treated as a nudge and nothing more: the payment's
+ * real state is fetched from NOWPayments with OUR API key and only that is
+ * acted on. The IPN's own content — status, amounts, order id — is never used.
+ *
+ * Why: an IPN is whatever someone POSTs to a public URL, protected by one
+ * shared secret. If that secret ever leaks (a screenshot, a log, a copied
+ * .env), a forged "finished" for any order would deliver it for free. The API
+ * call cannot be forged from outside: it goes out from this server, over TLS,
+ * to the processor. Throws when the API cannot be reached — the webhook then
+ * answers 503 and NOWPayments sends the IPN again; the 60 s poll covers it too.
+ */
+export async function confirmCryptoNotice(paymentId: string): Promise<{ status: string; queued: boolean }> {
+  const p = await requireProvider();
+  return queueStatusEvents(p, paymentId);
+}
+
+/**
  * Cron: look at every open crypto payment (orders and top-ups) that is young
  * enough to still be paid and ask NOWPayments where it stands. Cheap — one GET
  * per open payment per minute — and it is what makes the terminal work even

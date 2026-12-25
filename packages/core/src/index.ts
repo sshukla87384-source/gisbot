@@ -45,6 +45,7 @@ export * from "./orders/maintenance.service.js";
 export * from "./orders/stars.service.js";
 export * from "./orders/binance-poll.service.js";
 export * from "./orders/crypto-checkout.service.js";
+export * from "./orders/payment-evidence.service.js";
 export * from "./payment-rails.service.js";
 export * from "./terminal/index.js";
 export * from "./growth.service.js";

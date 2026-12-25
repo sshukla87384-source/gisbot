@@ -60,8 +60,20 @@ export default function OrderDetail() {
     onError: (e) => toast(errorMessage(e), "error"),
   });
 
+  // Before delivering by hand, the payment rail itself is asked (the chain,
+  // NOWPayments, the Binance account). If it has not seen the money, its
+  // answer is shown and delivering takes a second, explicit confirmation.
   const confirmPay = useMutation({
-    mutationFn: () => apiData(`/orders/${id}/confirm-payment`, { method: "POST" }),
+    mutationFn: async () => {
+      const ev = await apiData<{ rail: string; verdict: string; risky: boolean; text: string }>(`/orders/${id}/payment-evidence`).catch(() => null);
+      if (ev?.risky) {
+        const go = window.confirm(`STOP — the payment has NOT arrived (${ev.verdict}).\n\n${ev.text}\n\nA screenshot or a transaction link is not a payment. Deliver anyway?`);
+        if (!go) throw new Error("Not delivered — the payment has not arrived.");
+        return apiData(`/orders/${id}/confirm-payment`, { method: "POST", body: { force: true } });
+      }
+      if (!window.confirm(`${ev?.text ? `${ev.text}\n\n` : ""}Confirm payment received and deliver the order?`)) throw new Error("Cancelled.");
+      return apiData(`/orders/${id}/confirm-payment`, { method: "POST", body: {} });
+    },
     onSuccess: () => { toast("Payment confirmed — items delivered"); void qc.invalidateQueries({ queryKey: ["order", id] }); },
     onError: (e) => toast(errorMessage(e), "error"),
   });
@@ -98,7 +110,7 @@ export default function OrderDetail() {
         <div className="flex items-center gap-3">
           <Badge tone={statusTone(order.status)}>{order.status}</Badge>
           {order.status === "PENDING_PAYMENT" ? (
-            <Button onClick={() => { if (confirm("Confirm payment received (e.g. Binance) and deliver the order?")) confirmPay.mutate(); }} disabled={confirmPay.isPending}>Confirm payment</Button>
+            <Button onClick={() => confirmPay.mutate()} disabled={confirmPay.isPending}>Confirm payment</Button>
           ) : null}
           <Button variant="secondary" onClick={() => resend.mutate()} disabled={resend.isPending}>Resend delivery</Button>
         </div>

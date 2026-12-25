@@ -2,7 +2,7 @@ import { loadConfig } from "@gis/config";
 import * as btc from "@scure/btc-signer";
 import { bytesToHex, hexToBytes } from "@noble/hashes/utils";
 import { deriveSecp, PATHS } from "../seed.js";
-import type { ChainAdapter, GasInfo, SweepResult } from "../types.js";
+import type { ChainAdapter, GasInfo, ScanResult, SweepResult } from "../types.js";
 import { fmtUnits, httpJson } from "../types.js";
 
 /**
@@ -14,6 +14,20 @@ import { fmtUnits, httpJson } from "../types.js";
  */
 const LTC = { bech32: "ltc", pubKeyHash: 0x30, scriptHash: 0x32, wif: 0xb0 };
 const DUST = 5_460n; // litoshi
+const COIN = 100_000_000n;
+
+/**
+ * Blocks a payment has to be buried under before it counts. An unconfirmed
+ * Litecoin transaction can be replaced or simply never mined, and a shallow
+ * block can still be orphaned — the more money, the more it is worth someone's
+ * effort to try. Small payments settle at 2 blocks (≈ 5 minutes); larger ones
+ * wait longer.
+ */
+function depthFor(total: bigint): number {
+  if (total >= 10n * COIN) return 6;
+  if (total >= COIN) return 4;
+  return 2;
+}
 
 function api(): string {
   return (loadConfig().LTC_API_URL ?? "https://litecoinspace.org").replace(/\/+$/, "");
@@ -66,17 +80,27 @@ export class LitecoinAdapter implements ChainAdapter {
     return Number.parseInt(await res.text(), 10);
   }
 
-  async scan(address: string): Promise<{ confirmed: bigint; pending: bigint; txids: string[] }> {
+  explorer(address: string): string {
+    return `https://litecoinspace.org/address/${address}`;
+  }
+
+  async scan(address: string): Promise<ScanResult> {
     const [utxos, tip] = await Promise.all([this.utxos(address), this.tipHeight()]);
+    // Depth is counted from the tip; without a real tip there is no depth.
+    if (!Number.isInteger(tip) || tip <= 0) throw new Error("ltc: no block height from the API");
+    if (!Array.isArray(utxos)) throw new Error("ltc: no UTXO list from the API");
+    const total = utxos.reduce((sum, u) => sum + BigInt(Math.max(0, Math.trunc(Number(u.value) || 0))), 0n);
+    const need = Math.max(this.confirmations, depthFor(total));
     let confirmed = 0n;
     let pending = 0n;
     const txids: string[] = [];
     for (const u of utxos) {
-      const v = BigInt(u.value);
-      const depth = u.status.confirmed && u.status.block_height ? tip - u.status.block_height + 1 : 0;
-      if (depth >= this.confirmations) { confirmed += v; txids.push(u.txid); } else pending += v;
+      const v = BigInt(Math.max(0, Math.trunc(Number(u.value) || 0)));
+      const height = Number(u.status?.block_height);
+      const depth = u.status?.confirmed === true && Number.isInteger(height) && height > 0 && height <= tip ? tip - height + 1 : 0;
+      if (depth >= need) { confirmed += v; txids.push(u.txid); } else pending += v;
     }
-    return { confirmed, pending, txids };
+    return { confirmed, pending, txids, notFinal: pending > 0n, source: api().replace(/^https?:\/\//, "") };
   }
 
   private async feeRate(): Promise<bigint> {

@@ -27,7 +27,7 @@ export function sbtn(text: string, data: string, style?: BtnStyle, iconCustomEmo
  * home card back. Each label is matched by QUICK_BAR_RE in bot.ts, so keep the
  * words in step. Bump QUICK_BAR_VERSION whenever the layout changes.
  */
-export const QUICK_BAR_VERSION = 2;
+export const QUICK_BAR_VERSION = 3;
 export function quickBarKeyboard(website: string | null = null): ReplyKeyboardMarkup {
   const styled = loadConfig().BUTTON_STYLES_ENABLED;
   const b = (text: string, style?: BtnStyle): KeyboardButton => {
