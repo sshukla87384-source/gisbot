@@ -95,6 +95,13 @@ import {
   stashUpiTopupClaim,
   getUpiProvider,
   getUpiAutoPolicy,
+  upiDirectAvailable,
+  upiDirectWithinLimit,
+  reserveUpiTopupAmount,
+  releaseUpiTopupIntent,
+  upiTopupIntentStatus,
+  nudgeUpiDirect,
+  orderAwaitingPayment,
   settleUpiTopup,
   enqueueAdminAlert,
   activeMustJoin,
@@ -1430,13 +1437,22 @@ export function createBot(): Bot<Ctx> {
         ));
       }
       const autoUpi = Boolean(upiPolicy?.enabled && upiProv);
-      ctx.session.inrTopupMinor = minor;
-      ctx.session.inrTopupAt = Date.now();
+      // A unique amount (₹500 → ₹500.37) lets the merchant feed confirm the
+      // top-up by itself — no UTR to type, same as the website. The paise ride
+      // on top of what was asked for; right under the auto-approve limit the
+      // amount is pulled back a rupee so the paise still fit. null = matching
+      // by amount is not available right now: the UTR flow below, unchanged.
+      const autoCap = upiPolicy?.enabled ? upiPolicy.maxMinor : null;
+      const baseMinor = autoCap !== null && autoCap > 0 && minor + 99 > autoCap ? Math.max(100, autoCap - 100) : minor;
+      const intent = await reserveUpiTopupAmount(ctx.user.id, baseMinor).catch(() => null);
+      const payMinor = intent?.inrMinor ?? minor;
+      ctx.session.inrTopupMinor = payMinor;
+      ctx.session.inrTopupAt = intent?.at ?? Date.now();
       const fxRate = await getInrPerUsdt();
       ctx.session.awaiting = "wallet_inr_utr";
       const upiId = config.UPI_ID ?? "";
       const payee = config.UPI_PAYEE_NAME || config.STORE_NAME;
-      const rupees = (minor / 100).toFixed(2);
+      const rupees = (payMinor / 100).toFixed(2);
       const uri = `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(payee)}&am=${rupees}&cu=INR&tn=${encodeURIComponent(`WALLET-${ctx.user.id.slice(-6)}`)}&tr=${encodeURIComponent(`W${Date.now().toString(36).toUpperCase()}${ctx.user.id.slice(-4).toUpperCase()}`)}`;
       const caption = [
         "🇮🇳 <b>Add ₹ to your wallet</b>",
@@ -1455,19 +1471,29 @@ export function createBot(): Bot<Ctx> {
         "",
         (await getWallet(ctx.user.id).catch(() => null))?.currency === "INR"
           ? `💰 Your wallet will be credited <b>₹${rupees}</b>`
-          : `💰 Your wallet will be credited <b>$${(Math.round(minor / fxRate) / 100).toFixed(2)}</b>  <i>(${fxRate} INR = 1 USD)</i>`,
+          : `💰 Your wallet will be credited <b>$${(Math.round(payMinor / fxRate) / 100).toFixed(2)}</b>  <i>(${fxRate} INR = 1 USD)</i>`,
         "",
-        "✅ After paying, paste your <b>UTR number</b> here.",
-        "",
-        ...(autoUpi
-          ? ["⚡ <b>Verified automatically</b> from your UTR — usually credited within a minute."]
-          : ["🕐 <b>Please note:</b> UPI is verified <b>manually by our team</b>, so crediting can be delayed.",
-             "⚡ Need it instantly? Use <b>Binance (USDT)</b> — that is credited automatically."]),
+        ...(intent
+          ? [
+              `❗ Pay <b>exactly ₹${rupees}</b> — with the paise. This amount is yours alone; it is how your payment is recognised.`,
+              "",
+              "⚡ <b>Credited automatically</b> — usually within a minute or two of paying. Nothing to type.",
+              "🔢 Not credited after a few minutes? Paste the <b>12-digit UTR</b> from your receipt here.",
+            ]
+          : [
+              "✅ After paying, paste your <b>UTR number</b> here.",
+              "",
+              ...(autoUpi
+                ? ["⚡ <b>Verified automatically</b> from your UTR — usually credited within a minute."]
+                : ["🕐 <b>Please note:</b> UPI is verified <b>manually by our team</b>, so crediting can be delayed.",
+                   "⚡ Need it instantly? Use <b>Binance (USDT)</b> — that is credited automatically."]),
+            ]),
       ].join("\n");
       const kb = new InlineKeyboard()
         .copyText(`📋 Copy amount — ₹${rupees}`, rupees).row()
-        .copyText(`📋 Copy UPI ID — ${upiId}`, upiId).row()
-        .text("✖️ Cancel", "wal:view");
+        .copyText(`📋 Copy UPI ID — ${upiId}`, upiId).row();
+      if (intent) kb.text("🔄 I have paid — check now", "wal:upichk").row();
+      kb.text("✖️ Cancel", "wal:view");
       // The QR card replaces the "how much?" prompt and the typed amount, and
       // is the one thing that stays on screen until the UTR is in.
       const card = await (async () => {
@@ -1514,6 +1540,8 @@ export function createBot(): Bot<Ctx> {
         ));
       }
       await markUpiUtrPending(digits);
+      // The UTR now speaks for this payment: stop waiting for its amount.
+      await releaseUpiTopupIntent(ctx.user.id).catch(() => undefined);
       const topupClaim = { userId: ctx.user.id, inrMinor: minor, usdMinor, utr: digits, at: ctx.session.inrTopupAt ?? Date.now() };
       const claimId = await stashUpiTopupClaim(topupClaim);
       ctx.session.inrTopupMinor = undefined;
@@ -2671,7 +2699,10 @@ export function createBot(): Bot<Ctx> {
           }
           let up;
           try {
-            up = await createUpiManualCheckout(user.id, { useWallet: args[0] === "w" });
+            // A unique amount (₹200 → ₹200.37) whenever the merchant feed can
+            // confirm payments by itself: nothing to type, same as the website.
+            const directOn = await upiDirectAvailable().catch(() => false);
+            up = await createUpiManualCheckout(user.id, { useWallet: args[0] === "w", uniqueAmount: directOn });
           } catch (e) {
             if (isCoreError(e) && e.message === "WALLET_COVERS_ORDER") throw e; // the outer handler offers the wallet button
             const msg = isCoreError(e) ? (ERROR_COPY[e.code] ?? e.message) : "Something went wrong creating your UPI order.";
@@ -2684,6 +2715,10 @@ export function createBot(): Bot<Ctx> {
           ctx.session.upiOrderId = up.orderId;
           // Arm the UTR paste right away — no extra tap needed.
           ctx.session.awaiting = "upi_ref";
+          // "Confirmed by itself" is promised only when the order really got a
+          // unique amount AND is inside the owner's auto-approve limit;
+          // otherwise the card asks for the UTR as before.
+          const upiAuto = up.uniqueTailMinor > 0 && (await upiDirectWithinLimit(up.totalMinor).catch(() => false));
           // Build a UPI deep link for the EXACT amount and render it as a QR.
           const amountRupees = (up.totalMinor / 100).toFixed(2);
           const payee = up.payeeName || config.STORE_NAME;
@@ -2713,11 +2748,22 @@ export function createBot(): Bot<Ctx> {
             "📷 <b>Scan the QR</b> in any UPI app (GPay / PhonePe / Paytm) — the amount is pre-filled.",
             "📋 No QR? Tap the buttons below to copy the amount and UPI ID.",
             "",
-            "✅ After paying, paste the <b>12-digit UTR</b> from your receipt here.",
-            "",
-            "⏳ <b>Pay within 5 minutes</b> — after that this order closes and you'll need to start again.",
-            "🕐 UPI payments are checked <b>by our team</b>, so delivery can take a short while.",
-            "⚡ Want it instantly? Pay with <b>Binance (USDT)</b> — that verifies automatically.",
+            ...(upiAuto
+              ? [
+                  `❗ Pay <b>exactly ₹${amountRupees}</b> — with the paise. This amount is yours alone; it is how your payment is recognised.`,
+                  "",
+                  "⚡ <b>Confirmed automatically</b> — usually within a minute or two of paying. Nothing to type; your order arrives here by itself.",
+                  "🔢 Not confirmed after a few minutes? Paste the <b>12-digit UTR</b> from your receipt here.",
+                  "",
+                  "⏳ <b>Pay within 15 minutes</b> — after that this order closes and you'll need to start again.",
+                ]
+              : [
+                  "✅ After paying, paste the <b>12-digit UTR</b> from your receipt here.",
+                  "",
+                  `⏳ <b>Pay within ${up.uniqueTailMinor > 0 ? 15 : 5} minutes</b> — after that this order closes and you'll need to start again.`,
+                  "🕐 UPI payments are checked <b>by our team</b>, so delivery can take a short while.",
+                  "⚡ Want it instantly? Pay with <b>Binance (USDT)</b> — that verifies automatically.",
+                ]),
           ].join("\n");
           // NOTE: no url() button for the upi:// link — Telegram only accepts
           // http/https/tg in inline URL buttons and rejects the whole message
@@ -2726,7 +2772,9 @@ export function createBot(): Bot<Ctx> {
             .copyText(`📋 Copy amount — ₹${amountRupees}`, amountRupees)
             .row()
             .copyText(`📋 Copy UPI ID — ${up.upiId}`, up.upiId)
-            .row()
+            .row();
+          if (upiAuto) upiKb.text("🔄 I have paid — check now", "ord:upichk").row();
+          upiKb
             .text("⚠️ I have paid — need help", "ord:upipaid")
             .row()
             .text("✖️ Cancel", "ord:upicancel")
@@ -2868,6 +2916,43 @@ export function createBot(): Bot<Ctx> {
               .text("🛍 Pick it up again", cb("shp", "home", 1)).row()
               .text("📦 My orders", cb("ord", "list", 1)).text("🏠 Menu", "mnu:home"),
           }));
+          break;
+        }
+        // "I have paid — check now": read the merchant account right away
+        // (throttled inside) instead of waiting for the next two-minute poll.
+        case "ord:upichk": {
+          const chkOrderId = ctx.session.upiOrderId;
+          if (!chkOrderId) { await ctx.answerCallbackQuery({ text: "This checkout has closed. Check 📦 My orders.", show_alert: true }).catch(() => undefined); break; }
+          await Promise.race([nudgeUpiDirect().catch(() => undefined), new Promise((r) => setTimeout(r, 8000))]);
+          if (await orderAwaitingPayment(chkOrderId).catch(() => true)) {
+            await ctx.answerCallbackQuery({
+              text: "Not seen yet. It can take a minute or two after you pay — it is checked automatically, and your order arrives here the moment it is in. Paid the exact amount with the paise?",
+              show_alert: true,
+            }).catch(() => undefined);
+          } else {
+            ctx.session.upiOrderId = undefined;
+            ctx.session.upiQrMsgId = undefined;
+            ctx.session.awaiting = undefined;
+            await ctx.answerCallbackQuery({ text: "✅ Payment received — your order is on its way!" }).catch(() => undefined);
+          }
+          break;
+        }
+        case "wal:upichk": {
+          await Promise.race([nudgeUpiDirect().catch(() => undefined), new Promise((r) => setTimeout(r, 8000))]);
+          const st = await upiTopupIntentStatus(user.id).catch(() => ({ state: "none" as const }));
+          if (st.state === "credited") {
+            ctx.session.awaiting = undefined;
+            ctx.session.inrTopupMinor = undefined;
+            ctx.session.inrTopupAt = undefined;
+            await ctx.answerCallbackQuery({ text: `✅ Payment received — ${st.credited} added to your wallet.`, show_alert: true }).catch(() => undefined);
+          } else {
+            await ctx.answerCallbackQuery({
+              text: st.state === "waiting"
+                ? `Not seen yet. It can take a minute or two after you pay — it is checked automatically. Paid exactly ₹${st.rupees}, with the paise?`
+                : "Nothing is waiting here any more. If you paid, paste the 12-digit UTR, or open 🎫 Support.",
+              show_alert: true,
+            }).catch(() => undefined);
+          }
           break;
         }
         case "ord:upipaid": {

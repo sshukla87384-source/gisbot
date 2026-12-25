@@ -14,11 +14,11 @@ import {
 import { settleUpiTopup } from "./upi-topup.service.js";
 
 /**
- * "Direct" UPI on the website — no UTR to type.
+ * "Direct" UPI — on the website and in the bot — no UTR to type.
  *
  * The merchant feed carries the amount, the UTR and the time of every credit,
  * but no note and no order reference. The only thing that can tie a credit to
- * a customer is therefore the AMOUNT: every open website UPI payment owes an
+ * a customer is therefore the AMOUNT: every such open UPI payment owes an
  * amount nobody else owes (₹61 → ₹61.14, see uniqueUpiAmountTx), so a credit
  * for exactly that amount inside the payment window can only be theirs.
  *
@@ -150,7 +150,7 @@ async function whoIs(userId: string): Promise<string> {
 }
 
 /**
- * Reserve a unique amount for a website wallet top-up: ₹500 → ₹500.37.
+ * Reserve a unique amount for a wallet top-up (website or bot): ₹500 → ₹500.37.
  * Returns null when direct matching is unavailable (the page then falls back
  * to "pay, then paste the UTR").
  *
@@ -251,11 +251,14 @@ async function otherOrdersOwing(c: DirectCredit, exceptOrderId?: string): Promis
   });
 }
 
-/** Confirm + deliver a website order whose payment is proven, and tell the operator how it went. */
-async function confirmProvenOrder(order: { id: string; orderNumber: string }, c: { utr: string; amountMinor: number }, how: string): Promise<boolean> {
+/** "website order" / "bot order", for the operator's alerts. */
+const where = (o: { channel?: string | null }): string => (o.channel === "WEB" ? "website" : "bot");
+
+/** Confirm + deliver an order whose payment is proven, and tell the operator how it went. */
+async function confirmProvenOrder(order: { id: string; orderNumber: string; channel?: string | null }, c: { utr: string; amountMinor: number }, how: string): Promise<boolean> {
   try {
     await confirmManualPayment(order.id);
-    await enqueueAdminAlert(`✅ UPI auto-confirmed ${order.orderNumber} (website) — ${rupees(c.amountMinor)} · UTR ${c.utr}, ${how}.`).catch(() => undefined);
+    await enqueueAdminAlert(`✅ UPI auto-confirmed ${order.orderNumber} (${where(order)}) — ${rupees(c.amountMinor)} · UTR ${c.utr}, ${how}.`).catch(() => undefined);
     return true;
   } catch (e) {
     // eslint-disable-next-line no-console
@@ -271,7 +274,7 @@ async function confirmProvenOrder(order: { id: string; orderNumber: string }, c:
 }
 
 /**
- * Website orders whose UTR was typed before the feed showed the payment (or
+ * Orders (website and bot) whose UTR was typed before the feed showed the payment (or
  * while the merchant session was down): confirm them the moment it does, the
  * way pending top-ups already are. The proof is the one a pasted UTR always
  * needed — this credit, this reference, this amount, after the order was placed.
@@ -283,13 +286,13 @@ async function confirmProvenOrder(order: { id: string; orderNumber: string }, c:
 async function settleClaimedWebOrders(policy: UpiAutoPolicy): Promise<number> {
   const waiting = (await prisma.order.findMany({
     where: {
-      channel: "WEB", status: "PENDING_PAYMENT", currency: "INR", binanceTxnId: { startsWith: "upi:" },
+      status: "PENDING_PAYMENT", currency: "INR", binanceTxnId: { startsWith: "upi:" },
       totalMinor: { lte: policy.maxMinor + CAP_SLACK_MINOR },
     },
     orderBy: { createdAt: "desc" },
-    select: { id: true, orderNumber: true, binanceTxnId: true },
+    select: { id: true, orderNumber: true, binanceTxnId: true, channel: true },
     take: 50,
-  })) as Array<{ id: string; orderNumber: string; binanceTxnId: string | null }>;
+  })) as Array<{ id: string; orderNumber: string; binanceTxnId: string | null; channel: string | null }>;
   let settled = 0;
   for (const o of waiting) {
     const utr = String(o.binanceTxnId ?? "").slice(4);
@@ -304,22 +307,23 @@ async function settleClaimedWebOrders(policy: UpiAutoPolicy): Promise<number> {
   return settled;
 }
 
-/** A website UPI ORDER waiting for exactly this credit's amount → confirm and deliver it. */
+/** A UPI ORDER (website or bot) waiting for exactly this credit's amount → confirm and deliver it. */
 async function settleCreditForOrder(c: DirectCredit, policy: UpiAutoPolicy): Promise<boolean> {
   const graceMs = UPI_UTR_GRACE_MIN * 60_000;
   const t = c.creditedAt.getTime();
   const now = Date.now();
   const found = (await prisma.order.findMany({
     where: {
-      channel: "WEB", binanceAsset: "UPI", currency: "INR", totalMinor: c.amountMinor, binanceTxnId: null,
+      // "UPI" marks an order that was given a unique amount, whichever side opened it.
+      binanceAsset: "UPI", currency: "INR", totalMinor: c.amountMinor, binanceTxnId: null,
       status: { in: ["PENDING_PAYMENT", "EXPIRED", "CANCELLED"] },
       // The money cannot have arrived before the order existed — and an amount is never given out twice within the hold.
       createdAt: { lte: new Date(t + CLOCK_SKEW_MS), gte: new Date(t - HOLD_SEC * 1000) },
     },
     orderBy: { createdAt: "desc" },
-    select: { id: true, orderNumber: true, status: true, expiresAt: true },
+    select: { id: true, orderNumber: true, status: true, expiresAt: true, channel: true },
     take: 5,
-  })) as Array<{ id: string; orderNumber: string; status: string; expiresAt: Date | null }>;
+  })) as Array<{ id: string; orderNumber: string; status: string; expiresAt: Date | null; channel: string | null }>;
   if (found.length === 0) return false;
 
   const payable = found.filter((o) => {
@@ -339,7 +343,7 @@ async function settleCreditForOrder(c: DirectCredit, policy: UpiAutoPolicy): Pro
     const state = o.status === "CANCELLED" ? "cancelled" : o.status === "EXPIRED" ? "expired" : "on hold for review";
     await alertOnce(
       `upi:closed:${c.utr}`,
-      `⚠️ UPI payment ${rupees(c.amountMinor)} (UTR ${c.utr}) matches website order ${o.orderNumber}, which is ${state} — nothing was delivered automatically. Check it and settle it with the customer by hand.`,
+      `⚠️ UPI payment ${rupees(c.amountMinor)} (UTR ${c.utr}) matches ${where(o)} order ${o.orderNumber}, which is ${state} — nothing was delivered automatically. Check it and settle it with the customer by hand.`,
     );
     return false;
   }
@@ -348,7 +352,7 @@ async function settleCreditForOrder(c: DirectCredit, policy: UpiAutoPolicy): Pro
     // More than one open order owes this amount. Picking one would rob the other.
     await alertOnce(
       `upi:amb:${c.utr}`,
-      `⚠️ UPI payment needs manual review — ${rupees(c.amountMinor)} (UTR ${c.utr}) could belong to more than one open order (website order ${order.orderNumber} is one of them). Confirm the right one in the panel.`,
+      `⚠️ UPI payment needs manual review — ${rupees(c.amountMinor)} (UTR ${c.utr}) could belong to more than one open order (${where(order)} order ${order.orderNumber} is one of them). Confirm the right one in the panel.`,
     );
     return false;
   }
@@ -361,7 +365,7 @@ async function settleCreditForOrder(c: DirectCredit, policy: UpiAutoPolicy): Pro
       if (cur?.binanceTxnId !== upiUtrKey(c.utr)) {
         await alertOnce(
           `upi:late:${c.utr}`,
-          `⚠️ UPI payment ${rupees(c.amountMinor)} (UTR ${c.utr}) arrived for website order ${order.orderNumber} after it closed. Check it and credit the customer by hand.`,
+          `⚠️ UPI payment ${rupees(c.amountMinor)} (UTR ${c.utr}) arrived for ${where(order)} order ${order.orderNumber} after it closed. Check it and credit the customer by hand.`,
         );
       }
     }
@@ -374,7 +378,7 @@ async function settleCreditForOrder(c: DirectCredit, policy: UpiAutoPolicy): Pro
     await alertOnce(
       `upi:cap:${c.utr}`,
       [
-        "🇮🇳 <b>UPI payment to review</b> <i>(website order)</i>",
+        `🇮🇳 <b>UPI payment to review</b> <i>(${where(order)} order)</i>`,
         `🧾 Order <code>${esc(order.orderNumber)}</code> — <b>${rupees(c.amountMinor)}</b> arrived, matched by its unique amount.`,
         `Ref: <code>${c.utr}</code>`,
         `Above your auto-approve limit (${rupees(policy.maxMinor)}), so it waits for you.`,
@@ -387,7 +391,7 @@ async function settleCreditForOrder(c: DirectCredit, policy: UpiAutoPolicy): Pro
   if (!decision.auto) {
     await alertOnce(
       `upi:noauto:${c.utr}`,
-      `🇮🇳 UPI payment ${rupees(c.amountMinor)} (UTR ${c.utr}) arrived for website order ${order.orderNumber}, but the automatic check answered ${decision.reason}. Confirm it by hand.`,
+      `🇮🇳 UPI payment ${rupees(c.amountMinor)} (UTR ${c.utr}) arrived for ${where(order)} order ${order.orderNumber}, but the automatic check answered ${decision.reason}. Confirm it by hand.`,
       approveButtons(order.id),
     );
     return false;
@@ -395,7 +399,7 @@ async function settleCreditForOrder(c: DirectCredit, policy: UpiAutoPolicy): Pro
   return confirmProvenOrder(order, c, "matched by its unique amount");
 }
 
-/** A website wallet TOP-UP waiting for exactly this credit's amount → credit the wallet. */
+/** A wallet TOP-UP (website or bot) waiting for exactly this credit's amount → credit the wallet. */
 async function settleCreditForTopup(c: DirectCredit): Promise<boolean> {
   const redis = getRedis();
   const it = parseIntent(await redis.get(amtKey(c.amountMinor)));
@@ -408,14 +412,14 @@ async function settleCreditForTopup(c: DirectCredit): Promise<boolean> {
   if (t > it.exp + UPI_UTR_GRACE_MIN * 60_000) {
     await alertOnce(
       `upi:latetop:${c.utr}`,
-      `⚠️ UPI payment ${rupees(c.amountMinor)} (UTR ${c.utr}) matches a website wallet top-up of ${await whoIs(it.userId)} whose payment window had already closed. Nothing was credited automatically — check it and credit the customer by hand.`,
+      `⚠️ UPI payment ${rupees(c.amountMinor)} (UTR ${c.utr}) matches a wallet top-up of ${await whoIs(it.userId)} whose payment window had already closed. Nothing was credited automatically — check it and credit the customer by hand.`,
     );
     return false;
   }
   if ((await otherOrdersOwing(c)) > 0) {
     await alertOnce(
       `upi:amb:${c.utr}`,
-      `⚠️ UPI payment needs manual review — ${rupees(c.amountMinor)} (UTR ${c.utr}) matches a website wallet top-up AND an open order. Nothing was credited automatically; confirm the right one by hand.`,
+      `⚠️ UPI payment needs manual review — ${rupees(c.amountMinor)} (UTR ${c.utr}) matches a wallet top-up AND an open order. Nothing was credited automatically; confirm the right one by hand.`,
     );
     return false;
   }
@@ -455,7 +459,7 @@ async function settleCreditForTopup(c: DirectCredit): Promise<boolean> {
 }
 
 /**
- * Match fresh, unused credits against the website's open UPI orders and
+ * Match fresh, unused credits against open unique-amount UPI orders and
  * top-ups. Runs after every poll of the merchant account — from the worker's
  * cron and from the page of a customer who is waiting — one run at a time.
  */

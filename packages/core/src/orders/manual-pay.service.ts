@@ -239,8 +239,9 @@ export async function applyWalletTx(
  * a reference; the admin confirms in the panel/bot (same fulfilment path).
  *
  * `direct` + `source: "WEB"`: buy exactly these lines from the website, leaving
- * the bot cart and its coupon alone. `uniqueAmount`: the order owes an amount
- * no other open payment owes, so the merchant feed can confirm it by itself.
+ * the bot cart and its coupon alone. `uniqueAmount` (website and bot): the
+ * order owes an amount no other open payment owes, so the merchant feed can
+ * confirm it by itself.
  */
 export async function createUpiManualCheckout(
   userId: string,
@@ -256,7 +257,10 @@ export async function createUpiManualCheckout(
 
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   const cur: Currency = opts.currency ?? (user.currency as Currency);
-  const expiresAt = new Date(Date.now() + (opts.source === "WEB" ? UPI_WEB_SESSION_MIN : UPI_SESSION_MIN) * 60_000);
+  // A payment confirmed by its amount has to outlast the merchant feed catching
+  // up (it is read every two minutes), on the website and in the bot alike; one
+  // confirmed by a typed UTR keeps the short window.
+  const expiresAt = new Date(Date.now() + (opts.source === "WEB" || opts.uniqueAmount ? UPI_WEB_SESSION_MIN : UPI_SESSION_MIN) * 60_000);
   const created = await prisma.$transaction(async (tx) => {
     await cancelStalePendingTx(tx, userId);
     const lines = opts.direct ? await priceCart(tx, userId, cur, "DIRECT", opts.direct) : await priceCart(tx, userId, cur);
@@ -296,7 +300,7 @@ export async function createUpiManualCheckout(
     let owed = applied.owed;
     let tail = 0;
     if (opts.uniqueAmount && cur === "INR" && applied.owed > 0) {
-      // Website: ₹61 → ₹61.14. The amount IS the reference — nothing to type.
+      // ₹61 → ₹61.14. The amount IS the reference — nothing to type.
       const unique = await uniqueUpiAmountTx(tx, applied.owed, order.id);
       if (unique !== null) {
         tail = unique - applied.owed;
@@ -309,7 +313,7 @@ export async function createUpiManualCheckout(
   }, opts.direct ? { timeout: txTimeoutForUnits(opts.direct.reduce((n, d) => n + d.quantity, 0)), maxWait: 10_000 } : undefined);
   await enqueueAdminAlert(
     created.uniqueTailMinor > 0
-      ? `🇮🇳 New UPI order ${created.orderNumber} (website) — ${formatMinor(created.totalMinor, cur as CurrencyCode)}, a unique amount. Confirms by itself when exactly this amount reaches ${upiId}; otherwise verify the payment and confirm in the panel.`
+      ? `🇮🇳 New UPI order ${created.orderNumber}${opts.source === "WEB" ? " (website)" : " (bot)"} — ${formatMinor(created.totalMinor, cur as CurrencyCode)}, a unique amount. Confirms by itself when exactly this amount reaches ${upiId}; otherwise verify the payment and confirm in the panel.`
       : `🇮🇳 New UPI order ${created.orderNumber}${opts.source === "WEB" ? " (website)" : ""} — ${formatMinor(created.totalMinor, cur as CurrencyCode)}. Verify payment to ${upiId}, then confirm in the panel.`,
   );
   return { ...created, currency: cur, upiId, payeeName: cfg.UPI_PAYEE_NAME ?? null };
