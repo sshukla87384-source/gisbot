@@ -91,9 +91,13 @@ function sessionKey(): Buffer {
   return createHash("sha256").update(`webshop-session|${cfg.JWT_SECRET ?? cfg.BOT_TOKEN}`).digest();
 }
 
-/** Bumped on logout: every cookie carrying an older version stops working. */
+/**
+ * Bumped on logout: every cookie carrying an older version stops working.
+ * A failed lookup throws (a 5xx, asked again by the page) — answering "0"
+ * showed everybody who had ever logged out once as logged out again.
+ */
 async function sessionVersion(userId: string): Promise<number> {
-  return Number(await getRedis().get(`shopsess:${userId}`).catch(() => null)) || 0;
+  return Number(await getRedis().get(`shopsess:${userId}`)) || 0;
 }
 
 export async function revokeWebSessions(userId: string): Promise<void> {

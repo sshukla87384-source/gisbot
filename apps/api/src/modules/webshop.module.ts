@@ -336,6 +336,7 @@ export class WebShopController {
   }
 
   @Get("config")
+  @Header("Cache-Control", "no-store")
   async config() {
     const [bot, nets, site] = await Promise.all([botUsername(), availableCryptoNetworks().catch(() => []), getShopWebsiteLink().catch(() => null)]);
     return {
@@ -359,6 +360,7 @@ export class WebShopController {
   }
 
   @Get("product/:id")
+  @Header("Cache-Control", "no-store")
   async product(@Param("id") idOrSlug: string, @Query("currency") currency: string | undefined, @Req() req: ApiRequest) {
     if (!(await getWebShopEnabled())) throw new ApiError(404, "DISABLED", "The web shop is closed.");
     const user = await webSessionUser(this.cookie(req));
@@ -584,6 +586,7 @@ export class WebShopController {
   // ── signed in ──
 
   @Get("me")
+  @Header("Cache-Control", "no-store")
   async me(@Req() req: ApiRequest) {
     const user = await this.who(req);
     const [profile, wallet] = await Promise.all([miniAppProfileFull(user.id, user.telegramId), miniAppWallet(user.id)]);
@@ -592,6 +595,7 @@ export class WebShopController {
   }
 
   @Get("orders")
+  @Header("Cache-Control", "no-store")
   async orders(@Req() req: ApiRequest, @Query("page") page?: string) {
     const user = await this.who(req);
     return miniAppOrders(user.id, Math.max(1, Math.min(500, Number(page ?? 1) || 1)));
@@ -607,12 +611,14 @@ export class WebShopController {
   }
 
   @Get("wallet")
+  @Header("Cache-Control", "no-store")
   async wallet(@Req() req: ApiRequest) {
     const user = await this.who(req);
     return miniAppWallet(user.id);
   }
 
   @Get("referral")
+  @Header("Cache-Control", "no-store")
   async referral(@Req() req: ApiRequest) {
     const user = await this.who(req);
     return miniAppReferral(user.id, user.referralCode, await botUsername());
@@ -627,6 +633,7 @@ export class WebShopController {
   }
 
   @Post("currency")
+  @Header("Cache-Control", "no-store")
   async currency(@Req() req: ApiRequest, @Body() body: unknown) {
     this.csrf(req);
     const user = await this.who(req);
@@ -885,6 +892,7 @@ export class WebShopController {
 
   /** 📧 Paid items waiting for the customer's email / ID. */
   @Get("inputs")
+  @Header("Cache-Control", "no-store")
   async inputs(@Req() req: ApiRequest) {
     const user = await this.who(req);
     return pendingInputsForUser(user.id);
@@ -904,6 +912,7 @@ export class WebShopController {
 
   /** 🏪 Reseller status of the logged-in user. */
   @Get("reseller")
+  @Header("Cache-Control", "no-store")
   async resellerStatus(@Req() req: ApiRequest) {
     const user = await this.who(req);
     return resellerAccess(user.id);
@@ -923,6 +932,7 @@ export class WebShopController {
 
   /** 🔑 The customer's developer API key (status only — the secret is never shown again). */
   @Get("apikey")
+  @Header("Cache-Control", "no-store")
   async apiKey(@Req() req: ApiRequest) {
     const user = await this.who(req);
     const keys = await listApiKeysByOwner(user.id);
@@ -1066,6 +1076,7 @@ export class WebShopController {
   }
 
   @Get("topup/:id")
+  @Header("Cache-Control", "no-store")
   async topupStatus(@Req() req: ApiRequest, @Param("id") id: string) {
     const user = await this.who(req);
     await limit(`topupchk:${user.id}`, 30, 60);

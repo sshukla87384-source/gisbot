@@ -782,7 +782,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   <nav class="nav"><a data-go="shop" class="on">Shop</a><a data-go="orders">Orders</a><a data-go="wallet">Wallet</a><a data-go="account">Account</a></nav>
   <select class="sel" id="cur" title="Currency" aria-label="Currency"><option>USD</option><option>INR</option></select>
   <div class="acts"><button class="cartbtn" id="cartBtn" title="Cart" aria-label="Cart">${icon("cart")}<span class="badge" id="cartN">0</span></button>
-  <div class="me" id="me" role="button" tabindex="0">${icon("user")}<span>Log in</span></div></div>
+  <div class="me" id="me" role="button" tabindex="0">${icon("user")}<span>…</span></div></div>
 </div></header>
 
 <main class="wrap">
@@ -886,11 +886,13 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     el.innerHTML = I(tone === "ok" ? "check-circle" : (tone === "bad" ? "alert" : "info")) + '<span>' + esc(t) + '</span>';
     el.style.display = "flex"; clearTimeout(toast._t); toast._t = setTimeout(function(){ el.style.display = "none"; }, 3400);
   }
+  /** This browser's own storage: mem(key) reads, mem(key, value) writes, mem(key, null) forgets. Blocked storage is simply empty. */
+  function mem(k, v){ try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} return null; }
   function api(path, body, method){
     var opt = { method: method || (body ? "POST" : "GET"), credentials: "same-origin", headers: { "Accept": "application/json" } };
     if (body || opt.method === "POST") { opt.headers["Content-Type"] = "application/json"; opt.headers["X-Shop"] = "1"; opt.body = JSON.stringify(body || {}); }
     return fetch(API + path, opt).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(j){
-      if (!r.ok || j.success === false) { var er = new Error((j.error && j.error.message) || ("Error " + r.status)); er.code = j.error && j.error.code; er.status = r.status; if (er.code === "RESELLER_REQUIRED") setTimeout(function(){ resellerModal(); }, 50); throw er; }
+      if (!r.ok || j.success === false) { var er = new Error((j.error && j.error.message) || ("Error " + r.status)); er.code = j.error && j.error.code; er.status = r.status; if (er.code === "RESELLER_REQUIRED") setTimeout(function(){ resellerModal(); }, 50); if (er.status === 401 && path !== "me" && me) setTimeout(loadMe, 50); throw er; }
       return j.data !== undefined ? j.data : j;
     }); });
   }
@@ -944,13 +946,34 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   // ── modal ──
   // The page behind a dialog or the cart does not scroll.
   function lockScroll(){ document.documentElement.classList.toggle("lock", $("modal").classList.contains("open") || $("cart").classList.contains("open")); }
-  function openModal(title, html){ $("mt").textContent = String(title || "").replace(/^[^A-Za-z0-9(#]+/, ""); $("mbody").innerHTML = html; $("modal").classList.remove("wide"); $("modal").classList.add("open"); $("mbg").classList.add("open"); lockScroll(); }
-  function closeModal(){ $("modal").classList.remove("open"); $("mbg").classList.remove("open"); clearInterval(closeModal._poll); lockScroll(); }
+  var openOrd = null;
+  function openModal(title, html){ openOrd = null; $("mt").textContent = String(title || "").replace(/^[^A-Za-z0-9(#]+/, ""); $("mbody").innerHTML = html; $("modal").classList.remove("wide"); $("modal").classList.add("open"); $("mbg").classList.add("open"); lockScroll(); }
+  function closeModal(){ openOrd = null; $("modal").classList.remove("open"); $("mbg").classList.remove("open"); clearInterval(closeModal._poll); lockScroll(); }
   $("mx").onclick = closeModal; $("mbg").onclick = closeModal;
   document.addEventListener("keydown", function(e){ if (e.key === "Escape") closeModal(); });
 
   // ── navigation ──
-  function go(name){
+  // The open section is part of the address (#orders, #wallet, #account): a
+  // refresh stays where the customer was, and Back goes to the section before.
+  var page = "shop", SECTIONS = ["orders", "wallet", "account"];
+  function hashPage(){ var h = location.hash.slice(1); return SECTIONS.indexOf(h) >= 0 ? h : "shop"; }
+  window.addEventListener("popstate", function(){
+    if (hashPage() === page) return;
+    if ($("modal").classList.contains("open")) closeModal();
+    if ($("cart").classList.contains("open")) closeCart();
+    go(hashPage(), true);
+  });
+  /** Draw the open section again with fresh data. quiet = no loading state, and nothing happens when nothing changed. */
+  function showPage(quiet){
+    if (page === "orders") loadOrders(quiet ? ordPage : 1, quiet);
+    else if (page === "wallet") loadWallet(quiet);
+    else if (page === "account") loadAccount(quiet);
+  }
+  /** Somebody is typing in there: leave it alone. */
+  function typingIn(el){
+    return Array.prototype.some.call(el.querySelectorAll("input,textarea"), function(x){ return x === document.activeElement || x.value !== x.defaultValue; });
+  }
+  function go(name, fromHistory){
     if (name === "home") { name = "shop"; window.scrollTo({ top: 0, behavior: "smooth" }); }
     if (name === "cart") { openCart(); return; }
     if (name === "support") {
@@ -961,7 +984,9 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     }
     Array.prototype.forEach.call(document.querySelectorAll(".page"), function(p){ p.classList.toggle("on", p.id === "p-" + name); });
     Array.prototype.forEach.call(document.querySelectorAll("[data-go]"), function(t){ t.classList.toggle("on", t.getAttribute("data-go") === name); });
-    if (name === "orders") loadOrders(1); if (name === "wallet") loadWallet(); if (name === "account") loadAccount();
+    page = name;
+    if (!fromHistory && hashPage() !== name) history.pushState(null, "", location.pathname + location.search + (name === "shop" ? "" : "#" + name));
+    showPage(false);
     if (name !== "shop") window.scrollTo(0, 0);
   }
   $("logo").onclick = function(){ go("shop"); };
@@ -987,9 +1012,14 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   var loginAfter = null;
   function loggedIn(msg){
     closeModal(); toast(msg || "Welcome!", "ok");
-    return loadMe().then(function(){ if (loginAfter) { var f = loginAfter; loginAfter = null; f(); } else if (document.getElementById("p-account").classList.contains("on")) loadAccount(); });
+    return loadMe().then(function(){ if (loginAfter && me) { var f = loginAfter; loginAfter = null; f(); } });
   }
   function needLogin(after){
+    if (!meReady) {
+      // Not known yet who this is (slow network): find out before asking anyone to log in again.
+      loadMe().then(function(){ if (me) { if (after) after(); } else if (meReady) needLogin(after); else toast("Connection problem — please try again", "bad"); });
+      return;
+    }
     loginAfter = after || null;
     var h = '<div class="loginbox"><p class="sub">Log in or create your account — it takes a few seconds. All options open the <b>same</b> account.</p>';
     if (cfg.googleLogin) h += '<button class="lbtn g" id="lgG"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Continue with Google</button>';
@@ -1062,17 +1092,49 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     $("emAgain").onclick = function(e){ e.preventDefault(); $("emSend").disabled = false; send(); };
   }
 
+  // Three answers, not two: logged in, logged out, and "not known yet". Only the
+  // server saying so (401) means logged out — a slow or failed request never
+  // does; it is asked again until there is an answer.
+  var meReady = false, meSeq = 0, meTry = 0, meP = null;
   function loadMe(){
-    return api("me").then(function(d){ me = d; currency = d.currency || currency; $("cur").value = currency; header(); }).catch(function(){ me = null; header(); });
+    var n = ++meSeq; clearTimeout(loadMe._t);
+    return (meP = api("me").then(function(d){
+      if (n !== meSeq) return meP; // asked again meanwhile: that answer counts
+      meTry = 0;
+      // Chosen before logging in: the account takes it over.
+      var pick = mem("curPick");
+      if (pick) {
+        mem("curPick", null);
+        if (pick !== d.currency) return api("currency", { currency: pick }).then(loadMe, function(){ applyMe(d); });
+      }
+      applyMe(d);
+    }, function(e){
+      if (n !== meSeq) return meP;
+      if (e.status === 401 || e.status === 403 || e.status === 404) { meTry = 0; applyMe(null); return; }
+      loadMe._t = setTimeout(loadMe, Math.min(30000, 1500 * Math.pow(2, meTry++)));
+      header();
+    }));
+  }
+  function applyMe(d){
+    var changed = !meReady || !me !== !d;
+    me = d; meReady = true;
+    // The account's currency is the one that counts (it may have been changed in
+    // the bot or on another device) — unless a switch made here is still on its way.
+    if (d && !curBusy && d.currency) {
+      if (d.currency !== currency) setCurrency(d.currency);
+      if (cat && cat.currency !== currency) reprice();
+    }
+    header();
+    if (changed) showPage(false);
   }
   function header(){
     var el = $("me");
     el.classList.toggle("in", !!me);
     el.innerHTML = me
       ? '<span class="av">' + esc(String(me.firstName || me.email || "U").charAt(0).toUpperCase()) + '</span><span class="bal">' + money(me.balanceMinor, me.walletCurrency) + '</span>'
-      : I("user") + '<span>Log in</span>';
-    el.setAttribute("aria-label", me ? "My account" : "Log in");
-    homeTop();
+      : I("user") + '<span>' + (meReady ? "Log in" : "…") + '</span>';
+    el.setAttribute("aria-label", me || !meReady ? "My account" : "Log in");
+    if (meReady) homeTop();
   }
   // ── home: the wallet card (or the welcome card for visitors) and the offer banner ──
   function homeTop(){
@@ -1107,19 +1169,67 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
       $("promoGo").onclick = toProducts;
     }
   }
-  $("me").onclick = function(){ if (me) go("account"); else needLogin(); };
+  $("me").onclick = function(){ if (me || !meReady) go("account"); else needLogin(); };
   $("me").onkeydown = function(e){ if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("me").click(); } };
+  // ── currency: one switch changes everything on screen ──
+  var curBusy = 0, curSeq = 0, curQ = Promise.resolve();
+  function setCurrency(c){ currency = c; mem("cur", c); $("cur").value = c; }
+  /** Everything that shows a price or a balance, drawn again in the current currency. */
+  function reprice(){ loadCatalog(true); refreshCart(true); refreshProduct(); showPage(true); }
   $("cur").onchange = function(){
-    currency = $("cur").value; try { localStorage.setItem("cur", currency); } catch (e) {}
-    var done = function(){ loadCatalog(); if (me) loadMe(); };
-    if (me) api("currency", { currency: currency }).then(done).catch(function(e){ toast(e.message, "bad"); }); else done();
+    var want = $("cur").value, n = ++curSeq; setCurrency(want);
+    if (!me) { mem("curPick", want); reprice(); return; }
+    loadCatalog(true);
+    curBusy++;
+    // One after the other: the account ends up on the last choice, however fast it is flipped.
+    curQ = curQ.then(function(){
+      if (n !== curSeq) { curBusy--; return; }
+      return api("currency", { currency: want }).then(function(){
+        curBusy--; if (n === curSeq) return loadMe().then(reprice);
+      }, function(e){
+        curBusy--; if (n !== curSeq) return;
+        toast(e.message, "bad"); if (me) setCurrency(me.currency); reprice();
+      });
+    });
   };
 
+  // ── always up to date, without a reload ──
+  // While the page is being looked at it asks again every so often, and at once
+  // when the customer comes back to it (from the bot, a UPI app, another tab).
+  var liveAt = Date.now(), liveN = 0;
+  function live(all){
+    if (document.hidden || curBusy) return;
+    liveAt = Date.now();
+    if (all || (cat && cat.currency !== currency)) loadCatalog(true);
+    if (cart.length && cart[0].cur !== currency) refreshCart(true);
+    if (!me) { if (all) loadMe(); return; }
+    loadMe().then(function(){ if (me) showPage(true); });
+  }
+  setInterval(function(){
+    liveN++;
+    // Orders and wallet every 20 s; the rest of the shop once a minute.
+    if (liveN % 3 === 0) live(true); else if (page === "orders" || page === "wallet") live(false);
+  }, 20000);
+  function cameBack(){ if (!document.hidden && Date.now() - liveAt > 1500) live(true); }
+  document.addEventListener("visibilitychange", cameBack);
+  window.addEventListener("focus", cameBack);
+  window.addEventListener("online", cameBack);
+  window.addEventListener("pageshow", function(e){ if (e.persisted) live(true); });
+
   // ── catalogue ──
-  function loadCatalog(){
-    $("grid").innerHTML = '<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';
-    api("catalog?currency=" + currency).then(function(c){ c.categories.forEach(function(x){ x.name = clean(x.name); }); c.products.forEach(function(x){ x.name = clean(x.name); (x.variants || []).forEach(function(v){ v.name = clean(v.name); }); });
-      cat = c; renderChips(); renderGrid(); heroCards(); promoBox(); openFromUrl(); }).catch(function(e){ $("grid").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  var catSeq = 0, catSig = "";
+  function loadCatalog(quiet){
+    var n = ++catSeq, want = currency; quiet = quiet === true && !!cat;
+    if (!quiet) $("grid").innerHTML = '<div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div>';
+    else if (cat.currency !== want) $("grid").style.opacity = ".45";
+    return api("catalog?currency=" + want).then(function(c){
+      if (n !== catSeq) return;
+      $("grid").style.opacity = "";
+      var sig = JSON.stringify(c); if (quiet && sig === catSig) return;
+      catSig = sig;
+      c.categories.forEach(function(x){ x.name = clean(x.name); }); c.products.forEach(function(x){ x.name = clean(x.name); (x.variants || []).forEach(function(v){ v.name = clean(v.name); }); });
+      cat = c; fxOff = quiet; var sx = $("chips").scrollLeft; renderChips(); $("chips").scrollLeft = sx; renderGrid(); heroCards(); promoBox(); fxOff = false; openFromUrl();
+    }).catch(function(e){ if (n !== catSeq) return; $("grid").style.opacity = ""; if (!quiet) { $("grid").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; setTimeout(function(){ if (!cat) loadCatalog(); }, 4000); } });
   }
   function renderChips(){
     var h = '<a class="cat' + (catFilter === "all" ? " on" : "") + '" data-c="all"><span class="h4">' + I("grid") + '</span><b>All</b></a>';
@@ -1251,10 +1361,11 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     // The stagger delay is for the entrance only — clear it so hover reacts at once.
     setTimeout(function(){ t.style.transitionDelay = ""; }, 800);
   }); }, { rootMargin: "0px 0px -30px 0px" }) : null;
+  var fxOff = false; // an update in place does not replay the entrance
   function fx3d(){
     Array.prototype.forEach.call(document.querySelectorAll(".card:not([data-fx]), .why > div:not([data-fx]), .how > div:not([data-fx])"), function(el, i){
       el.setAttribute("data-fx", "1");
-      if (io && !calm) { el.classList.add("rv"); el.style.transitionDelay = Math.min(i % 6, 5) * 40 + "ms"; io.observe(el); }
+      if (io && !calm && !fxOff) { el.classList.add("rv"); el.style.transitionDelay = Math.min(i % 6, 5) * 40 + "ms"; io.observe(el); }
     });
   }
   /** "Trending now" in the hero: four real products (tap = open). */
@@ -1281,13 +1392,23 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
       if (window.scrollY > 240) window.scrollTo(0, 0);
     }, 160);
   }; });
-  function openFromUrl(){ var p = new URLSearchParams(location.search).get("p"); if (p) { openProduct(p); history.replaceState(null, "", location.pathname); } }
+  function openFromUrl(){ var p = new URLSearchParams(location.search).get("p"); if (p) { openProduct(p); history.replaceState(null, "", location.pathname + location.hash); } }
 
   // ── product ──
   var cur = null;
   function openProduct(id){
     openModal("", '<div class="sk" style="height:360px"></div>'); $("modal").classList.add("wide"); $("modal").scrollTop = 0;
     api("product/" + encodeURIComponent(id) + "?currency=" + currency).then(function(p){ p.name = clean(p.name); (p.variants || []).forEach(function(x){ x.name = clean(x.name); }); cur = { p: p, v: null, qty: 1 }; var first = p.variants.filter(function(v){ return v.inStock && v.priceMinor != null; })[0]; cur.v = first || p.variants[0] || null; renderProduct(); }).catch(function(e){ $("mbody").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+  }
+  function refreshProduct(){
+    if (!cur || !$("modal").classList.contains("open") || !$("modal").classList.contains("wide")) return;
+    var was = cur;
+    api("product/" + encodeURIComponent(was.p.id) + "?currency=" + currency).then(function(p){
+      if (cur !== was || !$("modal").classList.contains("open") || !$("modal").classList.contains("wide")) return;
+      p.name = clean(p.name); (p.variants || []).forEach(function(x){ x.name = clean(x.name); });
+      var v = was.v && p.variants.filter(function(x){ return x.id === was.v.id; })[0];
+      cur = { p: p, v: v || p.variants[0] || null, qty: was.qty, img: was.img }; renderProduct();
+    }).catch(function(){});
   }
   function unitPrice(){
     var p = cur.p, v = cur.v; if (!v || v.priceMinor == null) return null;
@@ -1395,11 +1516,12 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   }
   /** Re-price the cart from the live catalogue (currency, bulk tiers, stock). Resolves true when something changed. */
   var refreshing = null;
-  function refreshCart(){
-    if (refreshing) return refreshing;
+  function refreshCart(again){
+    // Already asking, but the currency has changed since: ask once more after it.
+    if (refreshing) return again === true ? refreshing.then(function(){ return refreshCart(); }) : refreshing;
     var ids = cart.map(function(l){ return l.pid; }).filter(function(x, i, a){ return a.indexOf(x) === i; });
     if (!ids.length) return Promise.resolve(false);
-    refreshing = Promise.all(ids.map(function(id){ return api("product/" + encodeURIComponent(id) + "?currency=" + currency).catch(function(){ return null; }); })).then(function(ps){
+    refreshing = Promise.all(ids.map(function(id){ return api("product/" + encodeURIComponent(id) + "?currency=" + currency).catch(function(e){ if (e.status === 404) return null; throw e; }); })).then(function(ps){
       var changed = false, byId = {};
       ps.forEach(function(p, i){ byId[ids[i]] = p; });
       cart = cart.filter(function(l){
@@ -1498,7 +1620,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
         if (r.reason === "price_changed" || r.reason === "stock") { if (pb.fromCart) { closeModal(); openCart(); } else openProduct(pb.pid); }
         return;
       }
-      bought(pb); loadMe(); success(r);
+      bought(pb); success(r); live(true);
     }).catch(function(e){
       // No answer is not "not bought": the order may still be going through.
       if (!e.status || e.status >= 500 || e.code === "IN_PROGRESS") { if (btn) btn.textContent = "Still processing — check Orders"; toast("Check Orders in a moment before trying again."); return; }
@@ -1514,7 +1636,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   }
   /** A paid order: empty the cart it came from and show what was delivered. */
   function orderDone(o, pb){
-    bought(pb); loadMe();
+    bought(pb); setTimeout(function(){ live(true); }, 0);
     var pend = (o.items || []).filter(function(i){ return !i.fulfilledAt; }).length;
     success({ orderNumber: o.orderNumber, totalMinor: o.totalMinor, currency: o.currency, delivered: o.delivered || [], pendingManual: o.delivered && o.delivered.length ? 0 : pend });
   }
@@ -1637,7 +1759,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
       openModal("Pay with Binance", h);
       var exp = r.expiresAt ? Date.parse(r.expiresAt) : 0, done = false;
       var finish = function(o){
-        done = true; clearInterval(closeModal._poll); bought(pb); loadMe();
+        done = true; clearInterval(closeModal._poll); bought(pb); setTimeout(function(){ live(true); }, 0);
         var pend = (o.items || []).filter(function(i){ return !i.fulfilledAt; }).length;
         success({ orderNumber: o.orderNumber, totalMinor: o.totalMinor, currency: o.currency, delivered: o.delivered || [], pendingManual: o.delivered && o.delivered.length ? 0 : pend });
       };
@@ -1792,6 +1914,7 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   // ── orders ──
   var ST = { COMPLETED: ["Delivered", "g"], PAID: ["Paid", "y"], PENDING_FULFILLMENT: ["Being prepared", "y"], AWAITING_STOCK: ["Waiting for stock", "y"], PENDING_PAYMENT: ["Awaiting payment", "y"], CANCELLED: ["Cancelled", "r"], EXPIRED: ["Expired", "r"], REFUNDED: ["Refunded", "r"], PARTIALLY_REFUNDED: ["Part refunded", "y"], MANUAL_REVIEW: ["In review", "y"] };
   function gate(el, title){
+    if (!meReady) { el.innerHTML = '<div class="phead"><div><h1>' + esc(title) + '</h1><p>Loading…</p></div></div><div class="sk" style="height:280px"></div>'; return; }
     var ic = { "Your orders": "box", "Your wallet": "wallet", "Your account": "user" }[title] || "lock";
     el.innerHTML = '<div class="gatebox"><div class="gi">' + I(ic) + '</div><h2>' + esc(title) + '</h2><p>Log in to see it — Google, an email code or Telegram. No password needed.</p><button class="btn" id="gl">Log in / Sign up</button></div>';
     $("gl").onclick = function(){ needLogin(); };
@@ -1804,11 +1927,22 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   }
   var OI = { COMPLETED: "check", PAID: "card", PENDING_FULFILLMENT: "clock", AWAITING_STOCK: "box", PENDING_PAYMENT: "hourglass", CANCELLED: "x", EXPIRED: "hourglass", REFUNDED: "refresh", PARTIALLY_REFUNDED: "refresh", MANUAL_REVIEW: "search" };
   var ordFilter = "all";
-  function loadOrders(page){
-    var el = $("p-orders"); if (!me) { gate(el, "Your orders"); return; }
-    el.innerHTML = '<div class="phead"><div><h1>My orders</h1><p>Loading…</p></div></div><div class="sk" style="height:280px"></div>';
+  // Each section remembers what it last drew: an update that changes nothing touches nothing.
+  var ordPage = 1, ordSeq = 0, ordSig = null, walSeq = 0, walSig = null, accSeq = 0, accSig = null;
+  function loadOrders(page, quiet){
+    var el = $("p-orders"), n = ++ordSeq; ordPage = page;
+    if (!me) { ordSig = null; gate(el, "Your orders"); return; }
+    if (ordSig === null) quiet = false;
+    if (!quiet) ordSig = null;
+    if (!quiet) el.innerHTML = '<div class="phead"><div><h1>My orders</h1><p>Loading…</p></div></div><div class="sk" style="height:280px"></div>';
     Promise.all([api("orders?page=" + page), page === 1 ? api("inputs").catch(function(){ return []; }) : Promise.resolve([])]).then(function(res){
+      if (n !== ordSeq || !me) return;
       var r = res[0], inp = res[1] || [];
+      // The order that is open on top of the list moves along with it.
+      if (openOrd) { var oo = r.items.filter(function(o){ return o.id === openOrd.id; })[0]; if (oo && oo.status !== openOrd.status) openOrder(oo.id, true); }
+      var sig = JSON.stringify([res, me.orders, ordFilter]);
+      if (quiet && (sig === ordSig || typingIn(el))) return;
+      ordSig = sig;
       var done = r.items.filter(function(o){ return o.status === "COMPLETED"; }).length;
       var open = r.items.filter(function(o){ return /PENDING|PAID|AWAITING|REVIEW/.test(o.status); }).length;
       var h = '<div class="phead"><div><h1>My orders</h1><p>Everything you bought — keys and accounts are saved here, with copy buttons.</p></div><button class="btn" data-go="shop">' + I("bag") + 'Shop more</button></div>'
@@ -1842,11 +1976,13 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
         b.disabled = true;
         api("inputs", { itemId: id, value: v }).then(function(){ toast("✅ Got it — we'll set it up and let you know"); loadOrders(1); }).catch(function(e){ toast(e.message, "bad"); b.disabled = false; });
       }; });
-    }).catch(function(e){ el.innerHTML = '<div class="estate" style="margin-top:32px"><div class="ei">' + I("alert") + '</div><h3>Could not load orders</h3><p>' + esc(e.message) + '</p></div>'; });
+    }).catch(function(e){ if (quiet || n !== ordSeq) return; el.innerHTML = '<div class="estate" style="margin-top:32px"><div class="ei">' + I("alert") + '</div><h3>Could not load orders</h3><p>' + esc(e.message) + '</p></div>'; });
   }
-  function openOrder(id){
-    openModal("Order", '<div class="sk" style="height:220px"></div>');
+  function openOrder(id, quiet){
+    if (!quiet) openModal("Order", '<div class="sk" style="height:220px"></div>');
+    var ref = openOrd = { id: id, status: null };
     api("orders/" + encodeURIComponent(id)).then(function(o){
+      if (openOrd !== ref) return; // closed, or another one opened
       var s = ST[o.status] || [o.status, ""];
       var paid = !/PENDING_PAYMENT|CANCELLED|EXPIRED/.test(o.status), delivered = o.status === "COMPLETED";
       var h = '<div class="odh"><div class="oic ' + s[1] + '">' + I(OI[o.status] || "box") + '</div><div><b>Order #' + esc(o.orderNumber) + '</b><span class="sb ' + s[1] + '">' + s[0] + '</span></div></div>'
@@ -1855,17 +1991,22 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
         + '<div class="lbl">Items</div>' + o.items.map(function(i){ return '<div class="oitem"><span>' + esc(clean(i.productName)) + (i.variantName && !/^standard$/i.test(i.variantName) ? ' <span class="sub">· ' + esc(clean(i.variantName)) + '</span>' : "") + ' <span class="sub">×' + i.quantity + '</span></span><span class="sb ' + (i.fulfilledAt ? "g" : "y") + '">' + (i.fulfilledAt ? "Delivered" : "Pending") + (i.expiresAt ? " · until " + i.expiresAt.slice(0, 10) : "") + '</span></div>'; }).join("");
       if (o.delivered && o.delivered.length) { h += '<div class="lbl">Your delivery</div>'; if (o.delivered.length > 15) h += '<button class="btn ghost block" id="dl2">' + I("download") + 'Download all as .txt</button>'; h += valuesHtml(o.delivered); }
       if (cfg.bot) h += '<a class="btn ghost block" style="margin-top:14px" target="_blank" rel="noopener" href="https://t.me/' + esc(cfg.bot) + '?start=replace">' + I("refresh") + 'Need a replacement? Open in Telegram</a>';
-      openModal("Order details", h);
+      openModal("Order details", h); openOrd = { id: id, status: o.status };
       if ($("dl2")) $("dl2").onclick = function(){ var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([txtOf(o.delivered)], { type: "text/plain" })); a.download = "order-" + o.orderNumber + ".txt"; a.click(); };
-    }).catch(function(e){ $("mbody").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+    }).catch(function(e){ if (openOrd === ref && !quiet) $("mbody").innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
 
   // ── wallet ──
   var TXL = { TOPUP: ["arrow-down", "Top-up"], DEPOSIT: ["arrow-down", "Top-up"], PURCHASE: ["bag", "Purchase"], REFUND: ["refresh", "Refund"], REFERRAL: ["gift", "Referral reward"], BONUS: ["sparkle", "Bonus"], ADJUSTMENT: ["sliders", "Adjustment"], GIFT: ["gift", "Gift"], CASHBACK: ["coins", "Cashback"] };
-  function loadWallet(){
-    var el = $("p-wallet"); if (!me) { gate(el, "Your wallet"); return; }
-    el.innerHTML = '<div class="phead"><div><h1>Wallet</h1><p>Loading…</p></div></div><div class="wgrid"><div class="sk" style="height:212px;border-radius:20px"></div><div class="sk" style="height:212px"></div></div>';
+  function loadWallet(quiet){
+    var el = $("p-wallet"), n = ++walSeq; if (!me) { walSig = null; gate(el, "Your wallet"); return; }
+    if (walSig === null) quiet = false;
+    if (!quiet) walSig = null;
+    if (!quiet) el.innerHTML = '<div class="phead"><div><h1>Wallet</h1><p>Loading…</p></div></div><div class="wgrid"><div class="sk" style="height:212px;border-radius:20px"></div><div class="sk" style="height:212px"></div></div>';
     api("wallet").then(function(w){
+      if (n !== walSeq || !me) return;
+      var sig = JSON.stringify([w, me.orders]); if (quiet && sig === walSig) return;
+      walSig = sig;
       var inn = 0, out = 0; w.entries.forEach(function(e){ if (e.amountMinor >= 0) inn += e.amountMinor; else out -= e.amountMinor; });
       var methods = [].concat(cfg.upi && cfg.upi.enabled ? ["UPI"] : [], cfg.networks.length ? ["Crypto"] : []);
       var h = '<div class="phead"><div><h1>Wallet</h1><p>One balance for the website and the Telegram bot — top up once, buy in one tap.</p></div></div>'
@@ -1881,13 +2022,17 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
           return '<div class="txr"><div class="ti' + (pos ? " p" : "") + '">' + I(t[0]) + '</div><div style="min-width:0"><b>' + esc(clean(e.note || t[1])) + '</b><small>' + esc(t[1]) + ' · ' + ago(e.createdAt) + '</small></div><div class="ta' + (pos ? " p" : "") + '">' + (pos ? "+" : "−") + money(Math.abs(e.amountMinor), e.currency) + '<small>Balance ' + money(e.balanceAfterMinor, e.currency) + '</small></div></div>';
         }).join("") : '<div class="estate" style="border:0;background:none;padding:36px 10px"><div class="ei">' + I("wallet") + '</div><h3>No activity yet</h3><p>Top up with UPI or crypto to get started.</p></div>') + '</div>';
       el.innerHTML = h; $("wt").onclick = function(){ topupModal(null); };
-    }).catch(function(e){ el.innerHTML = '<div class="estate" style="margin-top:32px"><div class="ei">' + I("alert") + '</div><h3>Could not load the wallet</h3><p>' + esc(e.message) + '</p></div>'; });
+    }).catch(function(e){ if (quiet || n !== walSeq) return; el.innerHTML = '<div class="estate" style="margin-top:32px"><div class="ei">' + I("alert") + '</div><h3>Could not load the wallet</h3><p>' + esc(e.message) + '</p></div>'; });
   }
 
   // ── account ──
-  function loadAccount(){
-    var el = $("p-account"); if (!me) { gate(el, "Your account"); return; }
-    Promise.all([api("me"), api("referral").catch(function(){ return null; }), api("apikey").catch(function(){ return null; }), api("reseller").catch(function(){ return null; })]).then(function(a){
+  function loadAccount(quiet){
+    var el = $("p-account"), n = ++accSeq; if (!me) { accSig = null; gate(el, "Your account"); return; }
+    if (accSig === null) quiet = false;
+    Promise.all([Promise.resolve(me), api("referral").catch(function(){ return null; }), api("apikey").catch(function(){ return null; }), api("reseller").catch(function(){ return null; })]).then(function(a){
+      if (n !== accSeq || !me) return;
+      var sig = JSON.stringify(a); if (quiet && sig === accSig) return;
+      accSig = sig;
       var u = a[0], r = a[1], k = a[2], rs = a[3];
       var nm = u.firstName || (u.email ? u.email.split("@")[0] : "Me");
       var h = '<div class="phead"><div class="prof"><div class="avatar">' + esc(nm.charAt(0).toUpperCase()) + '</div><div><h1>' + esc(nm) + (u.isVip ? ' <span class="sb y" style="vertical-align:middle">VIP</span>' : "") + '</h1><p>' + (u.handle ? '@' + esc(u.handle) + (u.email ? ' · ' : '') : "") + esc(u.email || "") + '</p></div></div></div>'
@@ -1943,19 +2088,27 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
       if ($("lnTg")) $("lnTg").onclick = function(){ openModal("Link Telegram", ""); telegramLogin("account/telegram/start"); };
       if ($("lnG")) $("lnG").onclick = function(){ googleGo(); };
       if ($("lnMail")) $("lnMail").onclick = function(){ openModal("Add email", ""); emailLogin("account/email/start", "account/email/verify", "Add your email"); };
-      $("lo").onclick = function(){ api("auth/logout", {}).then(function(){ me = null; header(); go("shop"); toast("Logged out"); }); };
-    }).catch(function(e){ el.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
+      $("lo").onclick = function(){ api("auth/logout", {}).then(function(){ meSeq++; clearTimeout(loadMe._t); applyMe(null); go("shop"); toast("Logged out"); }).catch(function(e){ toast(e.message, "bad"); }); };
+    }).catch(function(e){ if (quiet || n !== accSeq) return; el.innerHTML = '<div class="empty">' + esc(e.message) + '</div>'; });
   }
 
   // ── boot ──
   try { var iv = new URLSearchParams(location.search).get("invite"); if (iv) { localStorage.setItem("invite", iv.slice(0, 24)); history.replaceState(null, "", location.pathname); setTimeout(function(){ resellerModal(); }, 900); } } catch (e) {}
   $("cur").value = currency;
-  api("config").then(function(c){
+  // Who is logged in and how the shop is set up are asked together; a section
+  // opened by its address waits for the answer instead of guessing "logged out".
+  if (hashPage() !== "shop") go(hashPage(), true);
+  var askConfig = function(){ return api("config").then(function(c){
     cfg = c;
     // Telegram is optional: its buttons appear only when a bot is set up.
     if (c.bot) { $("ftTg").href = "https://t.me/" + c.bot; $("ftTg").style.display = ""; }
-  }).catch(function(){}).then(loadMe).then(function(){ if (location.hash === "#login" && !me) needLogin(); }).then(loadCatalog);
-  if (location.hash && /^#(orders|wallet|account)$/.test(location.hash)) setTimeout(function(){ go(location.hash.slice(1)); }, 300);
+  }); };
+  var cfgP = askConfig().catch(function(){ setTimeout(function(){ askConfig().then(header).catch(function(){}); }, 3000); });
+  loadMe().then(function(){ return loadCatalog(); });
+  cfgP.then(function(){
+    header();
+    return meP;
+  }).then(function(){ if (location.hash === "#login") { history.replaceState(null, "", location.pathname + location.search); if (!me) needLogin(); } });
   document.title = STORE + " — Digital store";
 })();
 </script>
