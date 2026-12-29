@@ -259,10 +259,17 @@ export class WebShopController {
   // The Telegram login opens a popup that reports back to this page; helmet's
   // "same-origin" opener policy would cut that link.
   @Header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
-  async page(): Promise<string> {
+  async page(@Req() req: ApiRequest): Promise<string> {
     const store = loadConfig().STORE_NAME;
     if (!(await getWebShopEnabled())) return webShopClosedPage(store);
-    return webShopPage(store);
+    // Drawn for whoever is asking, so a refresh never shows a logged-in
+    // customer the logged-out page. A failed lookup leaves it to the page to ask.
+    let me: Awaited<ReturnType<WebShopController["meOf"]>> | null | undefined;
+    try {
+      const user = await webSessionUser(this.cookie(req));
+      me = user ? await this.meOf(user) : null;
+    } catch { me = undefined; }
+    return webShopPage(store, me);
   }
 
   /** The shop domain's front door: reseller portal, customers sent to the customer site. */
@@ -283,8 +290,13 @@ export class WebShopController {
   @Header("Content-Type", "text/html; charset=utf-8")
   @Header("Content-Security-Policy", LANDING_CSP)
   @Header("Cache-Control", "no-store")
-  async authPage(@Param("mode") mode: string): Promise<string> {
+  async authPage(@Param("mode") mode: string, @Req() req: ApiRequest): Promise<string> {
     if (mode !== "login" && mode !== "signup") throw new ApiError(404, "NOT_FOUND", "Page not found.");
+    // Logged in already: no login form. (Sign-up stays open for a customer who has yet to apply as a reseller.)
+    const user = await webSessionUser(this.cookie(req)).catch(() => null);
+    if (user && (mode === "login" || ["approved", "pending"].includes((await resellerAccess(user.id).catch(() => null))?.status ?? ""))) {
+      return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Opening your account…</title><script>location.replace("/re-sellers#account")</script><meta http-equiv="refresh" content="1;url=/re-sellers#account"></head><body></body></html>';
+    }
     return authPage(mode, loadConfig().STORE_NAME, { bot: await botUsername(), google: googleLoginAvailable(), email: emailLoginAvailable() });
   }
 
@@ -588,10 +600,7 @@ export class WebShopController {
   @Get("me")
   @Header("Cache-Control", "no-store")
   async me(@Req() req: ApiRequest) {
-    const user = await this.who(req);
-    const [profile, wallet] = await Promise.all([miniAppProfileFull(user.id, user.telegramId), miniAppWallet(user.id)]);
-    const bnpl = await webBnplInfo(user.id).catch(() => null);
-    return { ...profile, email: user.email, balanceMinor: wallet.balanceMinor, walletCurrency: wallet.currency, bnpl };
+    return this.meOf(await this.who(req));
   }
 
   @Get("orders")
@@ -1090,6 +1099,12 @@ export class WebShopController {
   }
 
   // ── helpers ──
+
+  /** The signed-in customer as the page shows them: GET /shop/me, and the first paint of the shop. */
+  private async meOf(user: { id: string; telegramId: bigint | null; email: string | null }) {
+    const [profile, wallet, bnpl] = await Promise.all([miniAppProfileFull(user.id, user.telegramId), miniAppWallet(user.id), webBnplInfo(user.id).catch(() => null)]);
+    return { ...profile, email: user.email, balanceMinor: wallet.balanceMinor, walletCurrency: wallet.currency, bnpl };
+  }
 
   private cookie(req: ApiRequest): string | undefined {
     return (req.cookies as Record<string, string> | undefined)?.[COOKIE];

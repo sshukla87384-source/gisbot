@@ -19,11 +19,36 @@ export function webShopClosedPage(store: string): string {
 <body><div><div class="b">${icon("bag")}</div><h2>${esc(store)}</h2><p>The web shop is taking a short break.<br>Please shop in our Telegram bot meanwhile.</p></div></body></html>`;
 }
 
-export function webShopPage(store: string): string {
+/** What GET /shop/me answers, as far as the first paint needs it. */
+export interface ShopPageMe {
+  firstName?: string | null;
+  email?: string | null;
+  currency: string;
+  balanceMinor: number;
+  walletCurrency: string;
+  orders?: number;
+}
+
+const moneyText = (minor: number, c: string): string =>
+  (c === "INR" ? "₹" : "$") + (minor / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** JSON that can sit inside a <script>: nothing in it can close the tag. */
+const scriptJson = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
+
+/**
+ * `me`: who is asking, known from the session cookie. The page is drawn for that
+ * person from the first pixel — it used to be drawn for a visitor and corrected
+ * a moment later, so every refresh looked like a logout.
+ *   an object = logged in · null = logged out · undefined = could not be told (the page asks).
+ */
+export function webShopPage(store: string, me?: ShopPageMe | null): string {
+  const nm = me ? (me.firstName || (me.email ? me.email.split("@")[0] : "") || "") : "";
+  const bal = me ? moneyText(me.balanceMinor, me.walletCurrency) : "";
+  const inr = me?.currency === "INR";
   return `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<script>(function(){ var h = location.hash.slice(1); if (h === "orders" || h === "wallet" || h === "account") document.documentElement.setAttribute("data-sec", h); })();</script>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#F4F6F1">
 <meta name="color-scheme" content="light">
@@ -75,6 +100,7 @@ code{font-family:var(--mono)}
 .sub{font-size:13px;color:var(--mut)}
 label.sub{display:block;font-weight:600;color:var(--tx2)}
 .page{display:none}.page.on{display:block;animation:pg .25s ease}
+html[data-sec] .page.on{display:none}
 @keyframes pg{from{opacity:0;transform:translateY(6px)}}
 .empty{grid-column:1/-1;text-align:center;color:var(--mut);padding:56px 10px}
 .sk{border-radius:20px;height:260px;background:linear-gradient(90deg,#E9EEE4 0%,#F4F6F1 50%,#E9EEE4 100%);background-size:200% 100%;animation:shim 1.3s linear infinite}
@@ -780,17 +806,25 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   <div class="logo" id="logo"><i>${icon("bag")}</i><span>${esc(store)}</span></div>
   <label class="search">${icon("search")}<input id="q" placeholder="Search products" autocomplete="off" aria-label="Search products"><kbd>/</kbd></label>
   <nav class="nav"><a data-go="shop" class="on">Shop</a><a data-go="orders">Orders</a><a data-go="wallet">Wallet</a><a data-go="account">Account</a></nav>
-  <select class="sel" id="cur" title="Currency" aria-label="Currency"><option>USD</option><option>INR</option></select>
+  <select class="sel" id="cur" title="Currency" aria-label="Currency"><option${inr ? "" : " selected"}>USD</option><option${inr ? " selected" : ""}>INR</option></select>
   <div class="acts"><button class="cartbtn" id="cartBtn" title="Cart" aria-label="Cart">${icon("cart")}<span class="badge" id="cartN">0</span></button>
-  <div class="me" id="me" role="button" tabindex="0">${icon("user")}<span>…</span></div></div>
+  <div class="me${me ? " in" : ""}" id="me" role="button" tabindex="0">${me
+    ? `<span class="av">${esc((me.firstName || me.email || "U").charAt(0).toUpperCase())}</span><span class="bal">${bal}</span>`
+    : `${icon("user")}<span>${me === null ? "Log in" : "…"}</span>`}</div></div>
 </div></header>
 
 <main class="wrap">
   <section class="page on" id="p-shop">
     <div class="home" id="home">
-      <section class="hw out" id="hw" aria-label="Welcome">
-        <div class="hw-top"><span class="dot"></span>Live store · instant delivery 24/7</div>
-        <div class="hw-main"><h1>Premium digital products, <em>delivered instantly.</em></h1><p>Accounts, keys and subscriptions at reseller prices — with replacement warranty.</p></div>
+      <section class="hw${me ? "" : " out"}" id="hw" aria-label="Welcome">
+        ${me
+          ? `<div class="hw-top"><span class="dot"></span><span>Welcome back${nm ? `, <b>${esc(nm)}</b>` : ""}</span></div>
+        <div class="hw-main"><small>Wallet balance</small><b class="hw-amt">${bal}</b></div>
+        <div class="hw-act"><button class="btn lime">${icon("plus")}Add money</button><button class="btn glass x2">${icon("box")}My orders</button></div>`
+          : me === null
+            ? `<div class="hw-top"><span class="dot"></span>Live store · instant delivery 24/7</div>
+        <div class="hw-main"><h1>Premium digital products, <em>delivered instantly.</em></h1><p>Accounts, keys and subscriptions at reseller prices — with replacement warranty.</p></div>`
+            : ""}
       </section>
       <div class="s2w"><label class="search">${icon("search")}<input id="q2" placeholder="Search products" autocomplete="off" aria-label="Search products" enterkeyhint="search"></label></div>
       <div class="catw" id="catw"><button class="cnav l" id="catL" type="button" aria-label="Scroll categories left">${icon("arrow-left")}</button><div class="cats" id="chips"></div><button class="cnav r" id="catR" type="button" aria-label="Scroll categories right">${icon("arrow-right")}</button></div>
@@ -871,6 +905,8 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   function clean(v){ var t = String(v == null ? "" : v); var c = (EMO ? t.replace(EMO, "") : t).replace(/ +/g, " ").trim(); return c || t; }
   var IC = ${iconsJson()};
   function I(n, c){ return '<svg class="i' + (c ? " " + c : "") + '" ${iconSvgAttrs}>' + (IC[n] || "") + '</svg>'; }
+  // Who the server says is looking: an object, null (logged out), or undefined (not known — ask).
+  var BOOT = ${me === undefined ? "undefined" : scriptJson(me)};
   var cfg = { bot: null, networks: [] }, me = null, cat = null, catFilter = "all", query = "";
   var currency = "USD";
   try { currency = localStorage.getItem("cur") || "USD"; } catch (e) {}
@@ -1137,8 +1173,11 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
     if (meReady) homeTop();
   }
   // ── home: the wallet card (or the welcome card for visitors) and the offer banner ──
+  var hwSig = "";
   function homeTop(){
     var el = $("hw"); if (!el) return;
+    var sig = JSON.stringify([me && [me.firstName, me.email, me.balanceMinor, me.walletCurrency, me.orders, me.tier && me.tier.name], cfg.bot]);
+    if (sig === hwSig) return; hwSig = sig;
     el.classList.toggle("out", !me);
     if (me) {
       var nm = me.firstName || (me.email ? me.email.split("@")[0] : "");
@@ -2098,13 +2137,18 @@ html{scrollbar-gutter:stable}html.lock{overflow:hidden}
   // Who is logged in and how the shop is set up are asked together; a section
   // opened by its address waits for the answer instead of guessing "logged out".
   if (hashPage() !== "shop") go(hashPage(), true);
+  document.documentElement.removeAttribute("data-sec");
   var askConfig = function(){ return api("config").then(function(c){
     cfg = c;
     // Telegram is optional: its buttons appear only when a bot is set up.
     if (c.bot) { $("ftTg").href = "https://t.me/" + c.bot; $("ftTg").style.display = ""; }
   }); };
   var cfgP = askConfig().catch(function(){ setTimeout(function(){ askConfig().then(header).catch(function(){}); }, 3000); });
-  loadMe().then(function(){ return loadCatalog(); });
+  if (BOOT !== undefined) {
+    // Known already — nothing to wait for. (A currency picked before logging in still has to reach the account.)
+    applyMe(BOOT);
+    if (BOOT && mem("curPick")) loadMe().then(function(){ return loadCatalog(); }); else { meP = Promise.resolve(); loadCatalog(); }
+  } else loadMe().then(function(){ return loadCatalog(); });
   cfgP.then(function(){
     header();
     return meP;
