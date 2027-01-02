@@ -316,6 +316,14 @@ export interface DeliveryPayload {
   expiresAt?: string;
   /** Free-text delivery typed in the web admin panel ("text" kind). */
   text?: string;
+  /** Goods from a supplier, one entry per unit: shown and copied exactly as they came, never re-formatted. */
+  units?: string[];
+}
+
+/** One as-it-came unit in Telegram HTML: a link stays a link, anything else is tap-to-copy with its line breaks. */
+export function unitLines(unit: string): string[] {
+  const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return isDeliveredLink(unit) ? linkLines(unit) : [`<code>${esc(unit)}</code>`];
 }
 
 /** HTML delivery message — same shape the bot renders (Bot UX doc §6). */
@@ -409,10 +417,11 @@ export function credsOf(payload: DeliveryPayload): { id?: string; pw?: string; t
 
 /** The one string a customer copies for a delivered unit: the key / link, or "id|password[|2fa]". */
 export function deliveredValue(payload: DeliveryPayload): string {
+  if (payload.units?.length) return payload.units.join("\n");
   const c = credsOf(payload);
   if (c.id && c.pw) return `${c.id}|${c.pw}${c.twofa ? `|${c.twofa}` : ""}`;
   if (c.key) return c.key;
-  return (payload.key ?? payload.username ?? "").trim();
+  return (payload.key ?? payload.text ?? payload.username ?? "").trim();
 }
 
 /**
@@ -422,6 +431,7 @@ export function deliveredValue(payload: DeliveryPayload): string {
  * manual deliveries often are) used to get NO copy button at all.
  */
 export function copyValuesOf(payload: DeliveryPayload): string[] {
+  if (payload.units?.length) return payload.units;
   const c = credsOf(payload);
   if (c.id && c.pw) return [`${c.id}|${c.pw}${c.twofa ? `|${c.twofa}` : ""}`];
   const rows = (payload.key ?? payload.text ?? "").split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
@@ -453,12 +463,12 @@ export function copyButtonsFor(payload: DeliveryPayload, ref: { orderItemId?: st
     if (isCopyable(c.id)) out.push({ text: "📋 Copy ID", copyText: c.id });
     if (isCopyable(c.pw)) out.push({ text: "📋 Copy password", copyText: c.pw });
     if (c.twofa && isCopyable(c.twofa)) out.push({ text: "📋 Copy 2FA secret", copyText: c.twofa });
-    add("📋 Copy ALL credentials", `${c.id}|${c.pw}${c.twofa ? `|${c.twofa}` : ""}`, 1);
+    add("📋 Copy ALL credentials", payload.units?.[0] ?? `${c.id}|${c.pw}${c.twofa ? `|${c.twofa}` : ""}`, 1);
     return out;
   }
   const values = copyValuesOf(payload);
   if (values.length === 0) return out;
-  const keyRows = (payload.key ?? payload.text ?? "").split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
+  const keyRows = payload.units ?? (payload.key ?? payload.text ?? "").split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
   const rowsAreAccounts = keyRows.length > 0 && keyRows.every((r) => splitCredential(r) !== null);
   if (values.length === 1) {
     const v = values[0]!;
@@ -541,7 +551,14 @@ export function buildDeliveryText(
   lines.push("", "⚡ <b>Your Product:</b>");
 
   let renderedCreds = false;
-  if (payload.key) {
+  // The web panel's "TEXT" delivery used to print nothing at all here.
+  const asCame = payload.units?.length ? payload.units : payload.text ? [payload.text] : null;
+  if (asCame) {
+    asCame.forEach((u, i) => lines.push(`<b>${i + 1}.</b>`, ...unitLines(u)));
+    if (asCame.every((u) => splitCredential(u) !== null && !u.includes("\n"))) {
+      lines.push("", allowPwChange ? "🔓 This account is yours — you're welcome to change the password." : "🔒 Please do <b>not</b> change the account password.");
+    }
+  } else if (payload.key) {
     // One delivered blob may hold several lines (multi-quantity or an account list).
     const rows = payload.key.split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
     const creds = rows.map(splitCredential);
@@ -733,7 +750,9 @@ export function buildCombinedDeliveryText(items: DeliveryLine[], orderNumber?: s
     for (const it of g.items) {
       const p = it.payload;
       const value: string[] = [];
-      if (p.key) {
+      if (p.units?.length || p.text) {
+        for (const u of p.units?.length ? p.units : [p.text as string]) value.push(...unitLines(u));
+      } else if (p.key) {
         const rows = p.key.split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
         const creds = rows.map(splitCredential);
         if (rows.length > 0 && creds.every((c) => c !== null)) {
@@ -805,7 +824,9 @@ export function buildDeliveryTxt(items: DeliveryLine[], orderNumber?: string, op
     for (const it of g.items) {
       const p = it.payload;
       const until = p.expiresAt ? p.expiresAt.slice(0, 10) : undefined;
-      if (p.key) {
+      if (p.units?.length || p.text) {
+        for (const u of p.units?.length ? p.units : [p.text as string]) rows.push({ text: u, ...(until ? { until } : {}) });
+      } else if (p.key) {
         const keyRows = p.key.split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
         const creds = keyRows.map(splitCredential);
         if (keyRows.length > 0 && creds.every((c) => c !== null)) {

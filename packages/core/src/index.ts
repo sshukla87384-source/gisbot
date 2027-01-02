@@ -23,6 +23,7 @@ export * from "./orders/gateway-checkout.service.js";
 export * from "./orders/fulfillment.service.js";
 export * from "./orders/order.service.js";
 export * from "./api-delivery.service.js";
+export { isBlankDelivery } from "./supplier-delivery.js";
 export * from "./channels.service.js";
 export * from "./web-shop.service.js";
 export * from "./web-shop-url.js";

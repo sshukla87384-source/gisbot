@@ -21,6 +21,7 @@ import { referralNudgeMessage, shouldSendReferralNudge } from "../users/user.ser
 import { deliveryInstructionsMessage } from "../admin.service.js";
 import { grantReferralRewardTx } from "../referral.service.js";
 import { toUsdtCharge, usdtToMinor, usdtCentInMinor, convertMinor } from "../fx.js";
+import { isBlankDelivery } from "../supplier-delivery.js";
 
 /**
  * Manual Binance Pay (P2P via UID). Binance UID transfers have no automatic
@@ -678,7 +679,12 @@ export async function listPendingManualItems(orderId: string): Promise<{ orderNu
 export interface ManualFulfillResult { ok: boolean; reason?: string; orderNumber?: string; remaining?: number; completed?: boolean; /** Placed through the developer API: delivered to the reseller's API. */ viaApi?: boolean; }
 
 /** Admin hand-delivers one manual item: store the secret, mark fulfilled, deliver to the customer with a thank-you + instructions. */
-export async function manualFulfillItem(orderItemId: string, secretText: string): Promise<ManualFulfillResult> {
+export async function manualFulfillItem(
+  orderItemId: string,
+  secretText: string,
+  /** The goods of a supplier, one entry per unit: stored and shown exactly as they came. */
+  opts: { units?: string[] } = {},
+): Promise<ManualFulfillResult> {
   const masterKey = loadConfig().ENCRYPTION_MASTER_KEY;
   const item = await prisma.orderItem.findUnique({
     where: { id: orderItemId },
@@ -691,8 +697,10 @@ export async function manualFulfillItem(orderItemId: string, secretText: string)
   if (item.refundedAt) return { ok: false, reason: "REFUNDED", orderNumber: item.order.orderNumber };
 
   const clean = secretText.trim();
-  if (!clean) return { ok: false, reason: "EMPTY" };
-  const payload = { kind: "LICENSE_KEY", key: clean };
+  // "<br>", a zero-width character: a blank delivery, however long the string is.
+  if (isBlankDelivery(clean)) return { ok: false, reason: "EMPTY" };
+  const units = opts.units?.filter((u) => !isBlankDelivery(u));
+  const payload = { kind: "LICENSE_KEY", key: clean, ...(units?.length ? { units } : {}) };
   // Conditional claim on fulfilledAt: two admins tapping Deliver at the same
   // moment both passed the earlier check and both messaged the customer, who
   // then held two different secrets while the vault showed only one.
@@ -732,6 +740,11 @@ export async function manualFulfillItem(orderItemId: string, secretText: string)
         : text,
       viaApi ? { buttons: copyButtonsFor(payload, { orderItemId: item.id }) } : { buttons: copyButtonsFor(payload, { orderItemId: item.id }), followUp: DELIVERY_FOLLOWUP },
     );
+    // A unit longer than one message (cookies, a long token) also goes as a
+    // file: the message splits it, the file is the exact text in one piece.
+    if (units?.some((u) => u.length > 3500)) {
+      await enqueueTelegramDocument(tgId, `${item.order.orderNumber.replace(/[^A-Za-z0-9_-]/g, "")}.txt`, units.join("\n\n"), "📄 The same item as a file.").catch(() => undefined);
+    }
     // Deliver the item and nothing else. The thank-you, referral nudge and
     // delivery instructions are ORDER-level and were already sent at payment —
     // re-sending them here is what produced the duplicated messages.

@@ -231,9 +231,12 @@ export async function miniAppOrder(userId: string, orderId: string) {
 }
 
 /** The labelled values of one delivered unit, in display order. */
-function deliveredValues(p: { kind: string; key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string }): Array<{ label: string; value: string }> {
+function deliveredValues(p: { kind: string; key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string; text?: string; units?: string[] }): Array<{ label: string; value: string }> {
   const out: Array<{ label: string; value: string }> = [];
-  if (p.key) for (const row of p.key.split(/\r?\n/).map((r) => r.trim()).filter(Boolean)) out.push({ label: /^https?:\/\//i.test(row) ? "Link" : "Key", value: row });
+  // Supplier goods and free text: exactly as they came, one entry per unit.
+  const asCame = p.units?.length ? p.units : p.text ? [p.text] : null;
+  if (asCame) for (const u of asCame) out.push({ label: /^https?:\/\/\S+$/i.test(u.trim()) ? "Link" : "Item", value: u });
+  else if (p.key) for (const row of p.key.split(/\r?\n/).map((r) => r.trim()).filter(Boolean)) out.push({ label: /^https?:\/\//i.test(row) ? "Link" : "Key", value: row });
   if (p.username) out.push({ label: "ID", value: p.username });
   if (p.password) out.push({ label: "Password", value: p.password });
   if (p.twofa) out.push({ label: "2FA secret", value: p.twofa });

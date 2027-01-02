@@ -5,6 +5,7 @@ import { prisma } from "@gis/database";
 import { getRedis } from "./redis.js";
 import { enqueueTelegramMessage } from "./queues.js";
 import { revealOrderDeliveries } from "./orders/order.service.js";
+import { isBlankDelivery } from "./supplier-delivery.js";
 
 /**
  * Deliveries for orders a reseller placed through the developer API.
@@ -40,15 +41,22 @@ export interface ApiDeliveryItem {
 export function formatApiDeliveryItem(d: {
   productName: string;
   variantName: string;
-  payload: { kind: string; key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string };
+  payload: { kind: string; key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string; text?: string; units?: string[] };
   activationGuide?: string | null;
   orderItemId?: string;
   replaced?: boolean;
 }): ApiDeliveryItem {
   const p = d.payload;
   const values: string[] = [];
-  if (p.key) values.push(...p.key.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
+  // Supplier goods: one value per unit, exactly as the supplier wrote it.
+  if (p.units?.length) values.push(...p.units);
+  // A free-text delivery from the web panel: it used to reach the API as "".
+  else if (p.text && !p.key) values.push(p.text.trim());
+  else if (p.key) values.push(...p.key.split(/\r?\n/).map((l) => l.trim()).filter(Boolean));
   if (p.username || p.password) values.push([p.username ?? "", p.password ?? "", p.twofa ?? ""].filter(Boolean).join("|"));
+  const { units: _units, ...rest } = p;
+  // `secret.key` is what older integrations read: never leave it empty.
+  const secret = p.text && !p.key ? { ...rest, key: p.text } : rest;
   const isDefaultVariant = d.variantName.trim().toLowerCase() === "standard";
   return {
     ...(d.orderItemId ? { id: d.orderItemId } : {}),
@@ -58,7 +66,7 @@ export function formatApiDeliveryItem(d: {
     value: values.join("\n"),
     values,
     ...(p.expiresAt ? { expiresAt: p.expiresAt } : {}),
-    secret: p as unknown,
+    secret,
     ...(d.activationGuide ? { activationGuide: d.activationGuide } : {}),
     ...(d.replaced ? { replaced: true } : {}),
   };
@@ -92,16 +100,30 @@ export async function apiOrderDetail(userId: string, orderId: string): Promise<{
     prisma.orderItem.findMany({ where: { orderId }, select: { id: true, variant: { select: { product: { select: { activationGuide: true } } } } } }),
   ]);
   const guideOf = new Map(guides.map((g) => [g.id, g.variant.product.activationGuide]));
-  const items = delivered.map((d) => formatApiDeliveryItem({ ...d, activationGuide: d.orderItemId ? guideOf.get(d.orderItemId) ?? null : null }));
-  return { items, deliveryText: formatApiDeliveryText(items), pendingItems, refundedItems };
+  const all = delivered.map((d) => formatApiDeliveryItem({ ...d, activationGuide: d.orderItemId ? guideOf.get(d.orderItemId) ?? null : null }));
+  // A unit with nothing in it is not a delivery: never hand a blank product on.
+  const items = all.filter((i) => !isBlankDelivery(i.value));
+  return { items, deliveryText: formatApiDeliveryText(items), pendingItems: pendingItems + all.length - items.length, refundedItems };
 }
 
-/** Mark what was already handed back in an API response, so the webhook does not repeat it. */
-export async function markApiDelivered(orderId: string): Promise<void> {
+/**
+ * Mark the units an API response hands back, so the webhook does not repeat
+ * them. Exactly those units: marking the whole order also marked one that was
+ * delivered a moment after the response was put together — it was in neither
+ * the response nor the webhook, and never reached the reseller's customer.
+ */
+export async function markApiDelivered(orderId: string, itemIds: string[]): Promise<void> {
+  if (itemIds.length === 0) return;
   await prisma.orderItem.updateMany({
-    where: { orderId, fulfilledAt: { not: null }, apiNotifiedAt: null },
+    where: { orderId, id: { in: itemIds }, fulfilledAt: { not: null }, apiNotifiedAt: null },
     data: { apiNotifiedAt: new Date() },
   });
+}
+
+/** The reseller hung up before the response reached them: let the webhook deliver those units. */
+export async function unmarkApiDelivered(orderId: string, itemIds: string[]): Promise<void> {
+  if (itemIds.length === 0) return;
+  await prisma.orderItem.updateMany({ where: { orderId, id: { in: itemIds } }, data: { apiNotifiedAt: null } });
 }
 
 // ───────────────────────── webhook settings ─────────────────────────
@@ -260,6 +282,7 @@ export async function dispatchApiDeliveryWebhooks(limit = 200): Promise<{ sent: 
     const detail = await apiOrderDetail(first.order.userId, orderId);
     const fresh = await prisma.order.findUnique({ where: { id: orderId }, select: { status: true } });
     const newItems = detail.items.filter((i) => i.id && ids.includes(i.id));
+    if (newItems.length === 0) { await markDone(); continue; } // nothing to hand on
     const r = await postWebhook(hook, "order.delivered", {
       orderNumber: first.order.orderNumber,
       status: fresh?.status ?? first.order.status,

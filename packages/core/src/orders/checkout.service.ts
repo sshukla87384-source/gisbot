@@ -28,7 +28,7 @@ export interface DeliveredSecret {
   allowPwChange?: boolean;
   kind: "LICENSE_KEY" | "DIGITAL_ACCOUNT";
   /** Plaintext, for immediate dispatch only. Never persist or log. */
-  secret: { key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string };
+  secret: { key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string; text?: string; units?: string[] };
   activationGuide: string | null;
 }
 

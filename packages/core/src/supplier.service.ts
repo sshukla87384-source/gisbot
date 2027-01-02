@@ -10,6 +10,7 @@ import { announceRestock } from "./broadcast.service.js";
 import { usdtRate } from "./fx.js";
 import { createHash } from "node:crypto";
 import { sanitizeTelegramHtml } from "./tg-html.js";
+import { extractDeliveredKeys as readDelivered, isBlankDelivery } from "./supplier-delivery.js";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -782,7 +783,20 @@ async function rvnCatalogue(s: SupplierRow, budgetMs = 50_000): Promise<{ produc
   return { products, complete: complete && !rateLimited, raw, note: products.length ? "ok" : "Product details had no price — send the raw sample to support." };
 }
 
-/** The delivered units: one line per account — "account | password | extra info". */
+/**
+ * What is NOT the goods, for one order: our ids and the SKU, plus the product's
+ * own name, description and guides (see supplier-delivery.ts). The texts ride on
+ * the same list every lookup already takes.
+ */
+const aboutOf = new WeakMap<string[], string[]>();
+const withIds = (excl: string[], ...ids: string[]): string[] => {
+  const out = [...excl, ...ids.filter(Boolean)];
+  aboutOf.set(out, aboutOf.get(excl) ?? []);
+  return out;
+};
+const extractDeliveredKeys = (j: unknown, excl: string[] = []): string[] => readDelivered(j, excl, aboutOf.get(excl) ?? []);
+
+/** The delivered units: "account | password | extra info" per account, the extra info as the vendor wrote it. */
 function rvnDeliveredLines(j: any, excl: string[]): string[] {
   const b = j && typeof j === "object" ? j : {};
   const holder = b.data && typeof b.data === "object" && !Array.isArray(b.data) ? b.data : b;
@@ -792,9 +806,12 @@ function rvnDeliveredLines(j: any, excl: string[]): string[] {
     if (!r || typeof r !== "object") continue;
     const acc = typeof r.account === "string" ? r.account.trim() : "";
     const pw = typeof r.password === "string" ? r.password.trim() : "";
-    const info = typeof r.additional_info === "string" ? r.additional_info.trim().replace(/\s*\n+\s*/g, " · ") : "";
-    const line = [acc, pw, info].filter(Boolean).join(" | ");
-    if (line) lines.push(line);
+    const info = typeof r.additional_info === "string" ? r.additional_info.trim() : "";
+    // Several lines of info stay several lines, below the account.
+    const multi = info.includes("\n");
+    const line = [acc, pw, multi ? "" : info].filter(Boolean).join(" | ");
+    const unit = multi ? [line, info].filter(Boolean).join("\n") : line;
+    if (!isBlankDelivery(unit)) lines.push(unit);
   }
   return lines.length ? lines : extractDeliveredKeys(j, excl);
 }
@@ -808,7 +825,7 @@ async function rvnDelivery(s: SupplierRow, orderId: string, excl: string[], trie
       const r = await rvnFetch(s, `/api/v2/orders/${encodeURIComponent(orderId)}/delivery`);
       raw = r.text.slice(0, 500);
       if (r.ok) {
-        const keys = rvnDeliveredLines(r.json, [...excl, orderId]);
+        const keys = rvnDeliveredLines(r.json, withIds(excl, orderId));
         if (keys.length > 0) return { keys, raw };
       }
     } catch { /* retry */ }
@@ -891,7 +908,7 @@ async function rvnPlaceOrder(s: SupplierRow, productRef: string, variantRef: str
     const oid = typeof body?.order_id === "string" && body.order_id ? body.order_id : supplierOrderId(r.json);
     if (!oid) return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw };
     await redis.set(mapKey, oid, "EX", 60 * 86_400).catch(() => undefined);
-    const d = await rvnDelivery(s, oid, [...excl, String(body?.checkout_id ?? ""), String(body?.order_display_id ?? "")]);
+    const d = await rvnDelivery(s, oid, withIds(excl, String(body?.checkout_id ?? ""), String(body?.order_display_id ?? "")));
     if (d.keys.length) return { ok: true, keys: d.keys, raw: d.raw };
     if (d.failed) return { ok: false, keys: [], reason: `REJECTED: vendor order ${oid} ${d.failed}`, raw: d.raw, rejected: true };
     return { ok: false, keys: [], reason: "ACCEPTED_NO_KEY", raw };
@@ -1205,78 +1222,6 @@ export async function testSupplier(id: string): Promise<{ ok: boolean; detail: s
   return { ok: false, detail: `No products read. ${probe.note}\nRaw sample:\n${(probe.raw || "(empty)").slice(0, 300)}` };
 }
 
-/** Place an order at the supplier and return the delivered key(s). Deducts the supplier-side balance. */
-const KEY_FIELD_RE = /(licen[sc]e|serial|voucher|redeem|coupon|activation|cd[_-]?key|game[_-]?key|product[_-]?key|\bkey\b|\bcode\b|\bcodes\b|credential|secret|\btoken\b|login|username|\buser\b|email|password|\bpass\b|\bpin\b|\baccount\b|\baccounts\b|\baccount\b|\baccounts\b|delivered|download|content)/i;
-// Never treat these as the delivered key even if they contain "key"/"id".
-const EXCLUDE_FIELD_RE = /(idempoten|request|trace|order[_-]?id|orderid|txn|transaction|invoice|reference|\bref\b|\bid\b|status|message|success|error|created|updated|timestamp)/i;
-const STATUS_WORDS = /^(true|false|ok|yes|no|success|failed|failure|error|pending|completed|done|processing|active|null|none|n\/a)$/i;
-
-/**
- * The delivered units when the vendor lists them explicitly — an `items` /
- * `codes` / `keys` / `accounts` / `deliveries` array of strings or of objects
- * carrying `content` / `key` / `code` / `value` / `credential` (Qamify:
- * `order.items[].content`). Used before the generic walk, which would also
- * pick up the ORDER's own code ("RA-1A2B3C4D5E") as if it were a key.
- */
-function structuredDelivered(j: any): string[] | null {
-  if (!j || typeof j !== "object") return null;
-  const holders = [j, j.order, j.data, j.result, j.data?.order].filter((h) => h && typeof h === "object");
-  for (const h of holders) {
-    for (const name of ["items", "codes", "keys", "accounts", "deliveries", "delivered", "licenses", "credentials"]) {
-      const arr = (h as Record<string, unknown>)[name];
-      if (!Array.isArray(arr) || arr.length === 0) continue;
-      const vals = arr.map((el) => {
-        if (typeof el === "string") return el.trim();
-        if (el && typeof el === "object") {
-          const o = el as Record<string, unknown>;
-          for (const k of ["content", "key", "code", "value", "credential", "credentials", "account", "license", "text", "data"]) {
-            const v = o[k];
-            if (typeof v === "string" && v.trim()) return v.trim();
-          }
-          // login + password style objects
-          const user = ["username", "email", "login", "user"].map((k) => o[k]).find((v): v is string => typeof v === "string" && v.trim() !== "");
-          const pass = ["password", "pass", "pwd"].map((k) => o[k]).find((v): v is string => typeof v === "string" && v.trim() !== "");
-          if (user && pass) return `${user}|${pass}`;
-        }
-        return "";
-      }).filter((v) => v.length > 0);
-      if (vals.length > 0) return [...new Set(vals)];
-    }
-    // The delivered units as a bare list of STRINGS, under a name that elsewhere
-    // means the catalogue (a vendor answering {"products":["user:pass", …]}, and
-    // "delivered_products" on its order lookup). Strings only: a list of product
-    // OBJECTS is a catalogue, never a delivery.
-    for (const name of ["delivered_products", "deliveredProducts", "delivered_items", "deliveredItems", "products"]) {
-      const arr = (h as Record<string, unknown>)[name];
-      if (!Array.isArray(arr) || arr.length === 0 || !arr.every((el) => typeof el === "string")) continue;
-      const vals = (arr as string[]).map((el) => el.trim()).filter((v) => v.length > 0);
-      if (vals.length > 0) return [...new Set(vals)];
-    }
-  }
-  return null;
-}
-
-/** Deeply extract delivered credential strings from any supplier order response shape. */
-function extractDeliveredKeys(j: any, exclude: string[] = []): string[] {
-  const structured = structuredDelivered(j);
-  if (structured) return structured.filter((v) => !exclude.includes(v));
-  const out: string[] = [];
-  const bad = (v: string): boolean => v.startsWith("sup-") || exclude.some((e) => e && v === e);
-  const walk = (node: any, keyName?: string): void => {
-    if (node === null || node === undefined) return;
-    if (typeof node === "string") {
-      const v = node.trim();
-      if (v.length >= 4 && keyName && KEY_FIELD_RE.test(keyName) && !EXCLUDE_FIELD_RE.test(keyName) && !STATUS_WORDS.test(v) && !bad(v)) out.push(v);
-      return;
-    }
-    if (typeof node === "number") return;
-    if (Array.isArray(node)) { for (const el of node) walk(el, keyName); return; }
-    if (typeof node === "object") { for (const [k, val] of Object.entries(node)) walk(val, k); return; }
-  };
-  walk(j);
-  return [...new Set(out)];
-}
-
 /**
  * Did the vendor say NO?
  *
@@ -1380,11 +1325,14 @@ function warnLowBalance(s: SupplierRow, j: unknown): void {
   })();
 }
 
+/** Place an order at the supplier and return the delivered unit(s), exactly as the vendor wrote them. Deducts the supplier-side balance. */
 export async function placeSupplierOrder(
   supplierId: string,
   ref: string,
   qty = 1,
   externalOrderId?: string,
+  /** The product's own name, description and guides: never the goods, even when the reply repeats them. */
+  about: string[] = [],
 ): Promise<{ ok: boolean; keys: string[]; reason?: string; raw?: string; rejected?: boolean }> {
   const s = await prisma.supplier.findUnique({ where: { id: supplierId } });
   if (!s) return { ok: false, keys: [], reason: "NO_SUPPLIER" };
@@ -1395,7 +1343,8 @@ export async function placeSupplierOrder(
   const pid: string | number = /^\d+$/.test(baseRef) ? Number(baseRef) : baseRef;
   // A STABLE id per order line: a retry must never create a second order upstream.
   const extId = externalOrderId ?? `sup-${supplierId}-${ref}-${qty}`;
-  const excl = [extId, String(ref), s.id, supplierId];
+  const excl = [extId, String(ref), baseRef, variantRef ?? "", s.id, supplierId].filter(Boolean);
+  aboutOf.set(excl, about);
   // Customer-API-v2 vendors (Roboticvn): order, then read the keys from /delivery.
   if (await isRvn(s)) return rvnPlaceOrder(s, baseRef, variantRef, qty, extId, excl);
   let lastRaw = "";
@@ -1413,19 +1362,21 @@ export async function placeSupplierOrder(
     // Its order (keys included) by number: for a replayed purchase (same
     // Idempotency-Key — it answers with no items) and for items it delivers
     // a moment later (manual / its own supplier).
-    const fetchOrderKeys = async (path: string, orderNumber: string): Promise<string[]> => {
-      for (let attempt = 0; attempt < 4; attempt++) {
+    const fetchOrderKeys = async (path: string, orderNumber: string): Promise<{ keys: string[]; refunded?: boolean }> => {
+      for (let attempt = 0; attempt < 8; attempt++) {
         if (attempt > 0) await new Promise((r) => setTimeout(r, 2000));
         try {
           const r2 = await keyFetch(`${root}${path}/${encodeURIComponent(orderNumber)}`, { headers: authHeaders(decKey(s), styleOf(s)), signal: AbortSignal.timeout(10_000) });
           if (!r2.ok) continue;
           const j2 = JSON.parse(await r2.text()) as Record<string, unknown>;
           const body = (j2.data && typeof j2.data === "object" ? j2.data : j2) as Record<string, unknown>;
-          const k2 = extractDeliveredKeys({ items: body.deliveries ?? [] }, excl);
-          if (k2.length > 0) return k2;
+          const k2 = extractDeliveredKeys({ items: body.deliveries ?? [] }, withIds(excl, orderNumber));
+          if (k2.length > 0) return { keys: k2 };
+          // Nothing delivered, nothing left to deliver: it gave our money back.
+          if (Number(body.refundedItems) > 0 && Number(body.pendingManualItems) === 0) return { keys: [], refunded: true };
         } catch { /* retry */ }
       }
-      return [];
+      return { keys: [] };
     };
     for (const path of ["/api/v1/developer/orders", "/developer/orders", "/orders"]) {
       try {
@@ -1464,7 +1415,8 @@ export async function placeSupplierOrder(
         const orderNumber = typeof body?.orderNumber === "string" ? body.orderNumber : null;
         if (orderNumber) {
           const later = await fetchOrderKeys(path, orderNumber);
-          if (later.length > 0) return { ok: true, keys: later, raw: lastRaw };
+          if (later.keys.length > 0) return { ok: true, keys: later.keys, raw: lastRaw };
+          if (later.refunded) return { ok: false, keys: [], reason: `REJECTED: vendor order ${orderNumber} was refunded`, raw: lastRaw, rejected: true };
         }
         lastReason = "ACCEPTED_NO_KEY";
         return { ok: false, keys: [], reason: lastReason, raw: lastRaw };
@@ -1671,7 +1623,7 @@ export async function placeSupplierOrder(
         if (oid) {
           // Accepted, still processing. Poll the order by ITS id at the same REST
           // path (GET /order/{id}) a few times.
-          const rec = await lookupSupplierOrderRest(s, usedPath, oid, excl);
+          const rec = await lookupSupplierOrderRest(s, usedPath, oid, excl, true);
           if (rec.keys.length > 0) return { ok: true, keys: rec.keys, raw: rec.raw };
           if (rec.failed) {
             await redis.del(oidKey).catch(() => undefined);
@@ -1784,22 +1736,28 @@ function supplierOrderId(j: unknown): string | null {
 
 /**
  * Poll `GET <orderPath>/<id>` for the keys of an order the vendor accepted but
- * had not filled at the moment it answered. Three tries, a moment apart —
- * most vendors fill within a couple of seconds; the 60 s retry sweep covers
- * the ones that do not.
+ * had not filled at the moment it answered. `fresh`: straight after the
+ * purchase, watched for longer; the 60 s retry sweep covers the rest.
  */
-async function lookupSupplierOrderRest(s: SupplierRow, orderPath: string, id: string, excl: string[]): Promise<{ keys: string[]; raw: string; failed?: string }> {
+async function lookupSupplierOrderRest(s: SupplierRow, orderPath: string, id: string, excl: string[], fresh = false): Promise<{ keys: string[]; raw: string; failed?: string }> {
   const base = orderPath.replace(/\/$/, "");
   const paths = [...new Set([`${base}/${encodeURIComponent(id)}`, `/order/${encodeURIComponent(id)}`, `/orders/${encodeURIComponent(id)}`])];
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) await new Promise((r) => setTimeout(r, 1500));
-    for (const path of paths) {
+  // Right after the purchase the vendor is watched for about 20 s: one that takes
+  // 5-15 s to fill an order used to be asked again a whole minute later, and by
+  // then the reseller's shop had shown its customer an empty product.
+  const waits = fresh ? [0, 1500, 1500, 2000, 2500, 3000, 4000, 5000] : [0, 1500, 1500];
+  let live: string | null = null; // the path this vendor answers on
+  for (let attempt = 0; attempt < waits.length; attempt++) {
+    if (attempt >= 3 && !live) break; // it has no order lookup at all
+    if (waits[attempt]) await new Promise((r) => setTimeout(r, waits[attempt]));
+    for (const path of live ? [live] : paths) {
       try {
         const res = await supFetch(s, path, {}, false);
         if (!res.ok) continue;
         const text = await res.text().catch(() => "");
         let j: unknown; try { j = JSON.parse(text); } catch { continue; }
-        const keys = extractDeliveredKeys(j, [...excl, id]);
+        if (looksLikeOrderReply(j)) live = path;
+        const keys = extractDeliveredKeys(j, withIds(excl, id));
         if (keys.length > 0) return { keys, raw: text.slice(0, 500) };
         // The vendor's own order says failed / cancelled: nothing will ever arrive.
         const failed = supplierRejection(j);
@@ -1818,7 +1776,7 @@ async function lookupByIdempotency(s: SupplierRow, orderPath: string, key: strin
     if (!res.ok) return { keys: [], raw: "" };
     const text = await res.text().catch(() => "");
     let j: unknown; try { j = JSON.parse(text); } catch { return { keys: [], raw: "" }; }
-    const direct = extractDeliveredKeys(j, [...excl, key]);
+    const direct = extractDeliveredKeys(j, withIds(excl, key));
     if (direct.length > 0) return { keys: direct, raw: text.slice(0, 500) };
     const id = supplierOrderId(j);
     return id ? lookupSupplierOrderRest(s, orderPath, id, excl) : { keys: [], raw: text.slice(0, 500) };
@@ -2494,10 +2452,14 @@ export async function fulfillFromSupplier(orderItemId: string): Promise<{ ok: bo
   // the one message that says money was spent and nothing was delivered.
   const esc = (x: string): string => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   try {
+    const p = item.variant.product;
+    const aboutTexts = [item.productNameSnap, p.name, p.description, p.activationGuide, p.howToUse, p.terms]
+      .filter((t): t is string => typeof t === "string" && t.trim() !== "");
     // Stable per-order-line id → the supplier de-dupes retries instead of double-charging.
-    const r = await placeSupplierOrder(supplierId, supplierRef, item.quantity, `oi-${orderItemId}`);
+    const r = await placeSupplierOrder(supplierId, supplierRef, item.quantity, `oi-${orderItemId}`, aboutTexts);
     if (r.ok && r.keys.length > 0) {
-      const done = await manualFulfillItem(orderItemId, r.keys.join("\n"));
+      // Exactly as the vendor delivered it: the units go on untouched and unparsed.
+      const done = await manualFulfillItem(orderItemId, r.keys.join("\n"), { units: r.keys });
       if (done.ok) return { ok: true };
       // Bought and paid for, but the line was already delivered by then. Saying
       // "ok" here threw the purchased key away without a word.

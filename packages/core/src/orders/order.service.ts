@@ -220,7 +220,7 @@ export async function listOrderItems(userId: string, orderId: string): Promise<V
 export interface RevealedDelivery {
   productName: string;
   variantName: string;
-  payload: { kind: string; key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string };
+  payload: { kind: string; key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string; text?: string; units?: string[] };
   /** True when this unit has been superseded — the value no longer works. */
   replaced?: boolean;
   orderItemId?: string;

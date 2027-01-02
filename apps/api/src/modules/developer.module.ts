@@ -1,8 +1,9 @@
-import { developerApiBase, apiOrderDetail, formatApiDeliveryItem, formatApiDeliveryText, markApiDelivered, migrateLegacySellPrices, resellerSellPriceMap, addToCart, checkoutWithWallet, checkoutWithBnpl, getBnplStatus, clearCart, getLedger, resellerDay, getProductView, getRedis, getWallet, listCategories, listProducts, productRating, productRatings, revealOrderDeliveries, toUsdt, usdtRate, UNLIMITED_STOCK } from "@gis/core";
+import { developerApiBase, apiOrderDetail, formatApiDeliveryItem, formatApiDeliveryText, markApiDelivered, unmarkApiDelivered, migrateLegacySellPrices, resellerSellPriceMap, addToCart, checkoutWithWallet, checkoutWithBnpl, getBnplStatus, clearCart, getLedger, resellerDay, getProductView, getRedis, getWallet, listCategories, listProducts, productRating, productRatings, toUsdt, usdtRate, UNLIMITED_STOCK } from "@gis/core";
 import { loadConfig } from "@gis/config";
 import { randomUUID } from "node:crypto";
 import { prisma, type Currency } from "@gis/database";
-import { Body, Controller, Get, Header, Module, Param, Post, Query, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, Module, Param, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import type { Response } from "express";
 import { ApiSecurity, ApiTags } from "@nestjs/swagger";
 import { isCoreError } from "@gis/shared";
 import { z } from "zod";
@@ -43,6 +44,8 @@ function currencyOf(_q?: unknown): Currency {
 const IDEM_PENDING = "__pending__";
 const IDEM_TTL_SEC = 86_400;
 const ORDER_LOCK_SEC = 30;
+/** How long a purchase answer waits for a supplier, counted from the request. */
+const SUPPLIER_WAIT_MS = 8_000;
 
 const purchaseSchema = z.object({
   variantId: z.string().min(1),
@@ -452,7 +455,8 @@ export class DeveloperController {
    */
   @Scopes("orders:write")
   @Post("orders")
-  async purchase(@Body() body: unknown, @Req() req: DeveloperRequest) {
+  async purchase(@Body() body: unknown, @Req() req: DeveloperRequest, @Res({ passthrough: true }) res: Response) {
+    const startedAt = Date.now();
     const userId = req.apiKey?.ownerUserId;
     if (!userId) throw forbidden("This API key isn't linked to a user account, so it can't purchase.");
     const parsed = purchaseSchema.safeParse(body);
@@ -474,7 +478,26 @@ export class DeveloperController {
       const prev = await redis.get(idemKey);
       if (prev && prev !== IDEM_PENDING) {
         const o = await prisma.order.findFirst({ where: { orderNumber: prev, userId } });
-        if (o) return { orderNumber: o.orderNumber, status: o.status, currency: o.currency, totalMinor: o.totalMinor, replayed: true, items: [] };
+        // The repeat of a request whose answer was lost gets the same goods. It
+        // used to get `items: []`, which a storefront showed as an empty product.
+        if (o) {
+          const d = await apiOrderDetail(userId, o.id);
+          return {
+            orderNumber: o.orderNumber,
+            status: o.status,
+            charged: toUsdt(o.totalMinor, o.currency as Currency),
+            chargedUsdt: toUsdt(o.totalMinor, o.currency as Currency),
+            currency: "USDT",
+            nativeCurrency: o.currency,
+            totalMinor: o.totalMinor,
+            replayed: true,
+            pendingManualItems: d.pendingItems,
+            refundedItems: d.refundedItems,
+            delivered: d.pendingItems === 0 && d.items.length > 0,
+            items: d.items,
+            deliveryText: d.deliveryText,
+          };
+        }
       }
       // Claim the key BEFORE checking out. Writing it only afterwards left a
       // whole checkout's worth of time in which a retry of the same request
@@ -504,9 +527,25 @@ export class DeveloperController {
         : await checkoutWithWallet(userId, "API");
       placed = true;
       if (idemKey) await redis.set(idemKey, r.orderNumber, "EX", IDEM_TTL_SEC);
-      // Marked BEFORE anything slow: what this response returns must never also
-      // go out by webhook (a big order's checkout can run past the sweep's grace).
-      await markApiDelivered(r.orderId).catch(() => undefined);
+      // Everything this response hands back is marked as soon as it is seen, so
+      // the webhook sweep cannot send it a second time while we are still here…
+      const handed = new Set<string>();
+      const hand = async (ids: string[]): Promise<void> => {
+        const fresh = ids.filter((x) => !handed.has(x));
+        for (const x of fresh) handed.add(x);
+        await markApiDelivered(r.orderId, fresh).catch(() => undefined);
+      };
+      // …and unmarked when the reseller hung up before it reached them: then the
+      // webhook delivers it after all.
+      let gone = false;
+      res.once("close", () => {
+        if (res.writableFinished) return;
+        gone = true;
+        void unmarkApiDelivered(r.orderId, [...handed]).catch(() => undefined);
+      });
+      await hand(r.deliveries.map((d) => (d as { orderItemId?: string }).orderItemId).filter((x): x is string => !!x));
+      // The order is placed: the account's next purchase need not wait for the supplier.
+      if ((await redis.get(lockKey).catch(() => null)) === lockToken) await redis.del(lockKey).catch(() => undefined);
 
       let items = r.deliveries.map((d) => apiDeliveryItem({
         productName: d.productName,
@@ -517,33 +556,35 @@ export class DeveloperController {
       }));
       let status: string = r.status;
       let pending = r.pendingManualItems;
+      let refunded = 0;
 
-      // Supplier-backed items are fulfilled right after the order transaction
-      // commits, so they are missing from `r.deliveries`. Re-read what was
-      // actually delivered so API clients get their keys in this response.
+      // Supplier-backed items are bought from the supplier right after the order
+      // commits. Wait for them — long enough for a normal supplier, short enough
+      // for a client with a 10 s timeout — so the goods go straight through in
+      // this answer. Waiting 1.6 s sent most of them off with an empty `items`.
+      // Items delivered by hand are not waited for.
       if (pending > 0) {
         try {
-          // Supplier-backed lines are bought upstream immediately after the order
-          // tx commits; give a slow supplier a moment before reading deliveries.
-          for (let attempt = 0; attempt < 3; attempt++) {
-            const done = await prisma.orderItem.count({ where: { orderId: r.orderId, fulfilledAt: null } });
-            if (done === 0) break;
-            if (attempt < 2) await new Promise((res) => setTimeout(res, 800)); // no sleep after the last check
+          while (!gone && Date.now() - startedAt < SUPPLIER_WAIT_MS) {
+            const open = await prisma.orderItem.count({
+              where: { orderId: r.orderId, fulfilledAt: null, refundedAt: null, variant: { product: { supplierId: { not: null } } } },
+            });
+            if (open === 0) break;
+            await new Promise((done) => setTimeout(done, 400));
           }
-          const delivered = await revealOrderDeliveries(userId, r.orderId);
-          if (delivered.length > items.length) {
-            items = delivered.map((d) => apiDeliveryItem(d));
-            const fresh = await prisma.order.findUnique({ where: { id: r.orderId }, select: { status: true } });
-            if (fresh) status = fresh.status;
-            pending = Math.max(0, pending - (delivered.length - r.deliveries.length));
-          }
+          const d = await apiOrderDetail(userId, r.orderId);
+          if (d.items.length >= items.length) items = d.items;
+          pending = d.pendingItems;
+          refunded = d.refundedItems;
+          const fresh = await prisma.order.findUnique({ where: { id: r.orderId }, select: { status: true } });
+          if (fresh) status = fresh.status;
+          await hand(items.map((i) => i.id).filter((x): x is string => !!x));
+          if (gone) await unmarkApiDelivered(r.orderId, [...handed]).catch(() => undefined);
         } catch {
           // fall back to the transaction-time deliveries
         }
       }
 
-      // What this response hands back must not be pushed again by the webhook.
-      await markApiDelivered(r.orderId).catch(() => undefined);
       return {
         orderNumber: r.orderNumber,
         status,
@@ -553,6 +594,10 @@ export class DeveloperController {
         nativeCurrency: r.currency,
         totalMinor: r.totalMinor,
         pendingManualItems: pending,
+        // Lines the supplier could not deliver: their price is back in your wallet.
+        refundedItems: refunded,
+        // false = nothing to show your customer yet: wait for the webhook, or poll GET /orders/{orderNumber}.
+        delivered: pending === 0 && items.length > 0,
         items,
         // Ready to display: numbered values, the product named once.
         deliveryText: apiDeliveryText(items),
@@ -665,6 +710,7 @@ Some products are delivered by our team or by a supplier a few minutes after you
 Headers: <code>X-Event: order.delivered</code> and <code>X-Signature: sha256=HMAC_SHA256(secret, raw body)</code> — the secret is shown in the bot. Answer <b>2xx</b>; otherwise we retry with back-off for a few hours. Use <code>items[].id</code> to ignore a repeat.</li>
 <li><b>Polling</b> — <code>GET /orders/{orderNumber}</code> returns <code>deliveries</code> (same shape as <code>items</code> in the purchase response), <code>deliveryText</code> and <code>pendingManualItems</code>. Poll until <code>pendingManualItems</code> is 0.</li>
 </ul>
+<p>For a supplier product the order request itself waits up to about 8 seconds, so most arrive in the first answer — give your HTTP client a timeout of 20 seconds or more. Show your customer <code>items[].value</code> <b>exactly as it is</b>: it is the supplier's own text, unchanged, and may have several lines. <code>"delivered": false</code> means there is nothing to show yet: show “being prepared”, never an empty product, and do not show <code>activationGuide</code> (instructions) or the product's description in its place. <code>refundedItems</code> counts lines that could not be delivered; their price is back in your wallet, so refund your customer.</p>
 </div>
 
 <h2>Catalog response</h2>
@@ -791,6 +837,9 @@ export class DeveloperDocsController {
         "supplierBacked=true items are fulfilled upstream but bought identically.",
         "A 403 means the key lacks a scope — GET /ping lists the key's scopes.",
         "Wallet balance is always reported in USDT (balance / balanceUsdt, currency=USDT).",
+        "Show items[].value to your customer exactly as it is. delivered=false means there is nothing to show yet (not an empty product); activationGuide is instructions, not the goods.",
+        "refundedItems > 0: that many lines could not be delivered and were refunded to your wallet.",
+        "POST /orders can take about 10 s for supplier products: use a client timeout of 20 s or more, and repeat with the same Idempotency-Key to get the same goods.",
         "Manual/supplier items delivered after the order: pushed to your delivery webhook (order.delivered) and returned by GET /orders/{orderNumber} as deliveries[]; poll until pendingManualItems is 0.",
       ],
     };
@@ -846,6 +895,9 @@ export class DeveloperDocsController {
       '  GET /orders/{orderNumber} -> "deliveries" (same shape as purchase "items"), "deliveryText", "pendingManualItems" — poll until 0,',
       '  or set a delivery webhook in the bot (Developer API -> Delivery webhook): we POST {"event":"order.delivered","orderNumber","status","items","deliveryText","pendingItems"}',
       '  with header X-Signature: sha256=HMAC_SHA256(secret, raw body). Reply 2xx. Dedupe on items[].id.',
+      '  show items[].value exactly as it is (it may have several lines). "delivered": false = nothing to show yet: say "being prepared", never an empty product;',
+      '  "activationGuide" is instructions, not the goods. "refundedItems" > 0 = not deliverable, the price is back in your wallet.',
+      '  POST /orders can take about 10 s for supplier products: client timeout 20 s or more; a repeat with the same Idempotency-Key returns the same goods.',
       "",
       "All amounts are USDT. There is no currency parameter.",
       "",

@@ -39,6 +39,8 @@ import {
   linkLines,
   isCopyable,
   copyValuesOf,
+  unitLines,
+  splitTelegramHtml,
   copyButtonsFor,
   combinedDeliveryButtons,
   type OutboxButton,
@@ -3064,7 +3066,7 @@ export function createBot(): Bot<Ctx> {
             productName: r.replaced ? `${r.productName} — ⚠️ REPLACED, no longer works` : r.productName,
             variantName: r.variantName,
             kind: (r.payload.kind === "DIGITAL_ACCOUNT" ? "DIGITAL_ACCOUNT" : "LICENSE_KEY") as "LICENSE_KEY" | "DIGITAL_ACCOUNT",
-            secret: { key: r.payload.key, username: r.payload.username, password: r.payload.password, ...(r.payload.twofa ? { twofa: r.payload.twofa } : {}), expiresAt: r.payload.expiresAt },
+            secret: { key: r.payload.key, username: r.payload.username, password: r.payload.password, ...(r.payload.twofa ? { twofa: r.payload.twofa } : {}), expiresAt: r.payload.expiresAt, ...(r.payload.text ? { text: r.payload.text } : {}), ...(r.payload.units ? { units: r.payload.units } : {}) },
             activationGuide: null,
           }));
           if (ds.length === 0) { await ctx.reply("No delivered keys found for this order."); break; }
@@ -3096,7 +3098,7 @@ export function createBot(): Bot<Ctx> {
           const lines = rows.map((r) => ({
             productName: r.replaced ? `${r.productName} (REPLACED - no longer works)` : r.productName,
             variantName: r.variantName,
-            payload: { kind: r.payload.kind, key: r.payload.key, username: r.payload.username, password: r.payload.password, twofa: r.payload.twofa, expiresAt: r.payload.expiresAt },
+            payload: { kind: r.payload.kind, key: r.payload.key, username: r.payload.username, password: r.payload.password, twofa: r.payload.twofa, expiresAt: r.payload.expiresAt, text: r.payload.text, units: r.payload.units },
             activationGuide: null,
           }));
           const body = buildDeliveryTxt(lines, meta?.orderNumber ?? orderId, {
@@ -4117,7 +4119,7 @@ async function deliverAll(ctx: Ctx, deliveries: DeliveredSecret[], orderNumber?:
       const chunks: string[] = [];
       let buf = "🎉 Your order is delivered:\n";
       for (const l of lines) {
-        const row = `\n${l.productName}: ${l.payload.key ?? [l.payload.username, l.payload.password].filter(Boolean).join(" / ")}`;
+        const row = `\n${l.productName}: ${l.payload.key ?? l.payload.text ?? [l.payload.username, l.payload.password].filter(Boolean).join(" / ")}`;
         if ((buf + row).length > 3800) { chunks.push(buf); buf = ""; }
         buf += row;
       }
@@ -4141,7 +4143,7 @@ async function sendRevealed(
   orderItemId: string,
   productName: string,
   variantName: string,
-  payload: { kind: string; key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string },
+  payload: { kind: string; key?: string; username?: string; password?: string; twofa?: string; expiresAt?: string; text?: string; units?: string[] },
   activationGuide?: string | null,
   allowPwChange?: boolean,
   opts: DeliverOpts = {},
@@ -4150,7 +4152,11 @@ async function sendRevealed(
   const vn = variantName.trim().toLowerCase() === "standard" ? "" : ` · ${escapeHtml(variantName)}`;
   const lines = [`📦 <b>${escapeHtml(productName)}</b>${vn}`, ""];
   let shownCreds = false;
-  if (payload.key) {
+  // Supplier goods and free text: exactly as they came.
+  const asCame = payload.units?.length ? payload.units : payload.text ? [payload.text] : null;
+  if (asCame) {
+    asCame.forEach((u, i) => lines.push(...(asCame.length > 1 ? [`<b>${i + 1}.</b>`] : []), ...unitLines(u)));
+  } else if (payload.key) {
     const rows = payload.key.split(/\r?\n/).map((r) => r.trim()).filter(Boolean);
     const creds = rows.map(splitCredential);
     if (rows.length > 0 && creds.every((c) => c !== null)) {
@@ -4222,13 +4228,8 @@ async function sendRevealed(
   // Telegram hard-caps a message at 4096 chars, and one item can carry dozens of
   // credential rows. Truncating would drop secrets the customer has PAID for, so
   // the body is split on line boundaries instead; the keyboard rides the last part.
-  const parts: string[] = [];
-  let buf = "";
-  for (const line of lines) {
-    if (buf && buf.length + line.length + 1 > 3900) { parts.push(buf); buf = ""; }
-    buf = buf ? `${buf}\n${line}` : line;
-  }
-  if (buf) parts.push(buf);
+  // (One unit may itself span many lines: splitTelegramHtml closes and reopens its tags.)
+  const parts = splitTelegramHtml(body, 3900);
   if (parts.length === 0) parts.push(body);
   // A delivery must never be lost to a formatting rejection: HTML → plain text
   // → plain text with no keyboard. The customer has PAID; ugly beats missing.

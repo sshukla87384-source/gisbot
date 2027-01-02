@@ -1,5 +1,5 @@
 import { loadConfig } from "@gis/config";
-import { confirmManualPayment, copyButtonsFor, DELIVERY_FOLLOWUP, enqueueTelegramMessage, markCustomerInputDone, orderPaymentEvidence, recordPaymentOverride } from "@gis/core";
+import { confirmManualPayment, copyButtonsFor, DELIVERY_FOLLOWUP, enqueueTelegramMessage, isBlankDelivery, markCustomerInputDone, orderPaymentEvidence, recordPaymentOverride } from "@gis/core";
 import { prisma } from "@gis/database";
 import { decryptSecret, encryptSecret } from "@gis/shared";
 import { Body, Controller, Get, Module, Param, Post, Query, Req } from "@nestjs/common";
@@ -23,11 +23,11 @@ const fulfillBody = z
   // Delivery is one-shot (a second attempt is ALREADY_FULFILLED), so an empty
   // payload would permanently deliver the customer nothing.
   .superRefine((v, ctx) => {
-    if (v.kind === "LICENSE_KEY" && !v.key)
+    if (v.kind === "LICENSE_KEY" && isBlankDelivery(v.key))
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "LICENSE_KEY deliveries need a key", path: ["key"] });
-    if (v.kind === "DIGITAL_ACCOUNT" && (!v.username || !v.password))
+    if (v.kind === "DIGITAL_ACCOUNT" && (isBlankDelivery(v.username) || isBlankDelivery(v.password)))
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "DIGITAL_ACCOUNT deliveries need username and password", path: ["username"] });
-    if (v.kind === "TEXT" && !v.text)
+    if (v.kind === "TEXT" && isBlankDelivery(v.text))
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "TEXT deliveries need text", path: ["text"] });
   });
 
